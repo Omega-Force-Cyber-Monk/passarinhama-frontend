@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 
+const read = path => readFileSync(new URL(`../${path}`, import.meta.url),'utf8');
 const parse = path => ts.createSourceFile(path, readFileSync(new URL(`../${path}`, import.meta.url),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
 function find(root,predicate){const rows=[];function visit(node){if(predicate(node))rows.push(node);ts.forEachChild(node,visit);}visit(root);return rows;}
 const init = (sf,name) => find(sf,n=>ts.isVariableDeclaration(n)&&n.name.getText(sf)===name)[0].initializer.getText(sf);
@@ -89,15 +90,17 @@ test('obsolete sidebar page two cannot append after page one resets the generati
   const request=evaluate(declaration.initializer.arguments[0].getText(sf),c)();c.page1Data={results:[{id:'fresh'}],total_pages:2};evaluate(effect(sf,'generationRef.current += 1'),c)();release({results:[{id:'removed'}]});await request;assert.equal(c.additionalItems.length,0);assert.equal(c.currentPageRef.current,1);
 });
 
-test('search hides earlier terms and suppresses repeated identical automatic triggers',async()=>{
-  const sf=parse('src/layouts/DashboardLayout.tsx');let refreshes=0;
-  const c={isAuthenticated:true,canSearch:true,useMemo:fn=>fn(),SEARCH_PERMISSION_FEATURES:{articles:'article'},hasPermission:()=>true,searchResults:{results:[{type:'articles',id:'old'}]},debouncedSearchTerm:'old',normalizedSearchTerm:'new',searchOpen:true,isSearchFetching:false,refetchSearch:()=>{refreshes++;},setSearchOpen(){},setDebouncedSearchTerm:term=>c.debouncedSearchTerm=term};
-  assert.equal(evaluate(init(sf,'visibleSearchResults'),c).length,0);
-  const execute=evaluate(init(sf,'executeSearch'),c);await execute(' old ');assert.equal(refreshes,0);await execute('old',true);assert.equal(refreshes,1);await execute('new');assert.equal(c.debouncedSearchTerm,'new');assert.equal(refreshes,1);
+test('header Search click and Enter share URL submission without a header query or automatic fetch',async()=>{
+  const sf=parse('src/layouts/DashboardLayout.tsx');const paths=[];
+  const c={isAuthenticated:true,canSearch:true,trimmedSearchTerm:'?t? & fa?ade',navigate:path=>paths.push(path),searchResultsPath:q=>'/search?'+new URLSearchParams({q})};
+  c.handleSearchSubmit=evaluate(init(sf,'handleSearchSubmit'),c);
+  c.handleSearchSubmit();let prevented=false;evaluate(init(sf,'handleSearchKeyDown'),c)({key:'Enter',preventDefault(){prevented=true;}});
+  assert.equal(paths.length,2);assert.equal(paths[0],paths[1]);assert.ok(prevented);assert.equal(new URL(paths[0],'https://test.invalid').searchParams.get('q'),'?t? & fa?ade');
+  c.trimmedSearchTerm='';c.handleSearchSubmit();c.canSearch=false;c.trimmedSearchTerm='private';c.handleSearchSubmit();assert.equal(paths.length,2);
+  assert.doesNotMatch(read('src/layouts/DashboardLayout.tsx'),/useGetDashboardSearchQuery|useLazyGetDashboardSearchQuery|setTimeout|searchOpen/);
 });
 
-test('search failure retries on reopening, without a retry loop driven by error updates',()=>{
-  const sf=parse('src/layouts/DashboardLayout.tsx');let refreshes=0;const c={canSearch:true,searchOpen:true,debouncedSearchTerm:'term',isSearchError:true,isSearchFetching:false,refetchSearch:()=>{refreshes++;}};
-  const retry=find(sf,n=>ts.isCallExpression(n)&&n.expression.getText(sf)==='useEffect'&&n.arguments[0].getText(sf).includes('Reopening a failed'))[0];
-  evaluate(retry.arguments[0].getText(sf),c)();assert.equal(refreshes,1);c.searchOpen=false;evaluate(retry.arguments[0].getText(sf),c)();assert.equal(refreshes,1);
+test('full search uses current query data and explicit retry without an error-driven retry loop',()=>{
+  const source=read('src/pages/SearchResults.tsx');assert.match(source,/currentData: data/);assert.match(source,/skip: !q \|\| !canSearch/);assert.match(source,/onClick=\{\(\) => void refetch\(\)\}/);
+  assert.doesNotMatch(source,/\}, \[isError/);
 });

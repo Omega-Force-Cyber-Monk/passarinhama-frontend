@@ -25,6 +25,7 @@ const DocumentLibrary = lazyPage(() => import('../pages/DocumentLibrary'));
 const AdminPanel = lazyPage(() => import('../pages/AdminPanel'));
 const Profile = lazyPage(() => import('../pages/Profile'));
 const ArticleDetail = lazyPage(() => import('../pages/ArticleDetail'));
+const SearchResults = lazyPage(() => import('../pages/SearchResults'));
 
 const LoadingFallback = LoadingIndicator;
 
@@ -59,6 +60,7 @@ export const router = createBrowserRouter([
     element: <ProtectedRoute><DashboardLayout /></ProtectedRoute>,
     errorElement: <RouteError />,
     children: [
+      { path: 'search', element: <SearchResults />, errorElement: <RouteError /> },
       {
         index: true,
         element: <Home />,

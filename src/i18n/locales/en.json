@@ -123,7 +123,10 @@
     "selectAtLeastOne": "Select at least one {field}.",
     "accessRestrictedTitle": "Access Restricted",
     "accessRestrictedMessage": "Your access to this section has been restricted by the authority. Please contact them if you believe you should have access.",
-    "saving": "Saving..."
+    "saving": "Saving...",
+    "retry": "Retry",
+    "previous": "Previous",
+    "next": "Next"
   },
   "languageSwitcher": {
     "ariaLabel": "Language switcher"
@@ -170,12 +173,6 @@
     "support": "If the problem persists, please contact support."
   },
   "apiErrors": {
-    "default": "Something went wrong",
-    "network": "We couldn't reach the server. Please check your connection and try again.",
-    "parsing": "We received an unexpected response from the server. Please try again.",
-    "timeout": "The request took too long to complete. Please try again.",
-    "authRequired": "Authentication is required to continue. Please sign in again.",
-    "sessionExpired": "Your session has expired. Please sign in again.",
     "400": "The request could not be processed. Please review your input and try again.",
     "403": "You do not have permission to perform this action.",
     "404": "The requested resource could not be found.",
@@ -188,6 +185,12 @@
     "502": "The service is temporarily unavailable. Please try again shortly.",
     "503": "The server is temporarily unavailable. Please try again shortly.",
     "504": "The server took too long to respond. Please try again.",
+    "default": "Something went wrong",
+    "network": "We couldn't reach the server. Please check your connection and try again.",
+    "parsing": "We received an unexpected response from the server. Please try again.",
+    "timeout": "The request took too long to complete. Please try again.",
+    "authRequired": "Authentication is required to continue. Please sign in again.",
+    "sessionExpired": "Your session has expired. Please sign in again.",
     "forbidden": "You do not have permission to perform this action."
   },
   "login": {
@@ -1662,5 +1665,36 @@
     "redo": "Redo",
     "linkUrl": "Link URL",
     "placeholder": "Write something..."
+  },
+  "searchPage": {
+    "title": "Search Results",
+    "all": "All",
+    "query": "Results for ?{query}?",
+    "categories": "Filter search results",
+    "emptyQuery": "Enter a search term to see results.",
+    "loading": "Loading results?",
+    "noResults": "No results found.",
+    "noCategoryResults": "No results in this category.",
+    "returnedCount": "{count} results in this response",
+    "pagination": "Search result pages",
+    "page": "Page {page} of {total}",
+    "responseScope": "These pages show the results returned by the search service. Additional matches may exist; refine your search to narrow the results.",
+    "invalidResponse": "The search service returned an incompatible response. Please retry.",
+    "members": "Members"
+  },
+  "memberProfile": {
+    "title": "Member Profile",
+    "openProfile": "View profile: {name}",
+    "accessRequired": "Members View access is required to view this profile.",
+    "username": "Username",
+    "email": "Email address",
+    "phone": "Phone number",
+    "location": "Location",
+    "online": "Online",
+    "notProvided": "Not provided"
+  },
+  "adminLogs": {
+    "refresh": "Refresh logs",
+    "invalidResponse": "The log service returned an incompatible response. Please retry."
   }
 }

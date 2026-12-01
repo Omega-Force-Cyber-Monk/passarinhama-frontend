@@ -3,6 +3,7 @@ import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import ts from 'typescript';
+import {visibleSearchResults} from '../src/utils/search.ts';
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const parse = path => ts.createSourceFile(path, read(path), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -67,18 +68,13 @@ test('authorized Home feed failures retain the real error instead of displaying 
   }
 });
 test('search rows and count exclude denied and unknown result types, regardless of raw totals', () => {
-  const sf = parse('src/layouts/DashboardLayout.tsx');
-  const declarations = new Map();
-  function visit(node) { if (ts.isVariableDeclaration(node)) declarations.set(node.name.getText(sf), node.initializer?.getText(sf)); ts.forEachChild(node, visit); }
-  visit(sf);
-  for (const isAuthenticated of [true, false]) {
-    const context = {isAuthenticated, debouncedSearchTerm: 'term', normalizedSearchTerm: 'term', useMemo: fn => fn(), SEARCH_PERMISSION_FEATURES: {articles: 'article', documents: 'document'},
-      hasPermission: feature => feature === 'article', searchResults: {results: [{type: 'articles', id: 'allowed'}, {type: 'documents', id: 'forbidden', snippet: 'private'}, {type: 'unknown', id: 'unknown'}], meta: {total_results: 999}}};
-    runInNewContext(`const visibleSearchResults = ${declarations.get('visibleSearchResults')}; result = {rows: visibleSearchResults, count: ${declarations.get('searchResultCount')}};`, context);
-    assert.equal(context.result.count, isAuthenticated ? 1 : 0);
-    assert.doesNotMatch(JSON.stringify(context.result), /private|forbidden|unknown|999/);
+  const rows=[{type:'articles',id:'allowed'},{type:'documents',id:'forbidden',snippet:'private'},{type:'unknown',id:'unknown'},{type:'articles',id:'denied-resource',extra:{can_view:false}}].map(row=>({...row,title:row.id}));
+  for(const isAuthenticated of [true,false]) {
+    const visible=visibleSearchResults(rows,feature=>isAuthenticated&&feature==='article');
+    assert.equal(visible.length,isAuthenticated?1:0);assert.doesNotMatch(JSON.stringify(visible),/private|forbidden|unknown|denied-resource/);
   }
 });
+
 test('new landing, publication and permission labels exist in both languages', () => {
   for (const locale of ['en', 'fr']) {
     const dictionary = JSON.parse(read(`src/i18n/locales/${locale}.json`));

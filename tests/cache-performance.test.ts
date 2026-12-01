@@ -40,7 +40,7 @@ test('Admin keeps bounded total queries subscribed while full lists follow the a
     vm.runInNewContext(code,context);for(const[key,entry]of subscriptions){if(!seen.has(key)){entry.request.unsubscribe();subscriptions.delete(key);}}await Promise.all(pending);await tick();
   };
   try{
-    await render('members');assert.equal(requests.length,8);assert.equal(requests.filter(path=>path==='GET /user/users').length,2);assert.equal(requests.filter(path=>path==='GET /events/events/calendar-stats').length,1);console.log('MEASURE Admin initial Members requests: 8, including seven persistent count subscriptions');
+    await render('members');assert.equal(requests.length,9);assert.equal(requests.filter(path=>path==='GET /settings/admin/logs').length,1);assert.equal(requests.filter(path=>path==='GET /user/users').length,2);assert.equal(requests.filter(path=>path==='GET /events/events/calendar-stats').length,1);console.log('MEASURE Admin initial Members requests: 9, including seven count subscriptions and visible logs');
     requests.length=0;await render('articles');assert.equal(requests.length,2);console.log('MEASURE Admin first Articles tab data requests: 2');
     requests.length=0;await render('members');assert.equal(requests.length,0);console.log('MEASURE Admin return to cached Members requests: 0');
     await store.dispatch(endpoint('updateUser').initiate({id:'other',body:{role_id:'role'}}));await tick();

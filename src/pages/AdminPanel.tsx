@@ -4,6 +4,7 @@ import { ModalFieldGrid, ModalFullWidth, ModalSection, ModalMediaSplit, ModalSub
 import "./MemberAdminModals.css";
 import { AdminPasswordField } from "./admin/AdminPasswordField";
 import { AdminPermissionsEditor } from "./admin/AdminPermissionsEditor";
+import { redactLogLine } from "../utils/systemLogs";
 import { buildAdminForumCreatePayload, isUndisplayedAdminStatus } from "./admin/adminPresentation";
 import "./AdminPanel.css";
 import { useArticleAuthorization } from "../hooks/useArticleAuthorization";
@@ -948,10 +949,13 @@ export default function AdminPanel() {
     currentData: systemLogs,
     isLoading: isLoadingSystemLogs,
     isFetching: isFetchingSystemLogs,
+    isError: isSystemLogsError,
+    error: systemLogsError,
+    refetch: refetchSystemLogs,
   } = useGetAdminSystemLogsQuery({
     limit: systemLogsLimit,
     search: systemLogSearchTerm.trim() || undefined,
-  }, {skip: !canAccessAdminPanel || activeTab !== 'settingsBackups'});
+  }, {skip: !canAccessAdminPanel});
   const { currentData: backupsData, isLoading: isLoadingBackups } =
     useGetAdminBackupsQuery(undefined, {skip: !canAccessAdminPanel || activeTab !== 'settingsBackups'});
   const [updateAdminSmtpSettings, { isLoading: isSavingSmtpSettings }] =
@@ -1054,13 +1058,14 @@ export default function AdminPanel() {
             (moderationLogsData?.page_size || MODERATION_LOGS_PAGE_SIZE),
         ),
       );
-  const systemLogLines = systemLogs?.lines ?? [];
+  const systemLogsInvalid = systemLogs !== undefined && (!systemLogs || !Array.isArray(systemLogs.lines) || systemLogs.lines.some(line => typeof line !== 'string'));
+  const systemLogLines = !systemLogsInvalid ? (systemLogs?.lines ?? []).map(redactLogLine) : [];
   const isInitialSystemLogsLoading =
-    isLoadingSystemLogs && systemLogLines.length === 0;
+    (isLoadingSystemLogs || isFetchingSystemLogs) && !systemLogs;
   const isLoadingMoreSystemLogs =
     isFetchingSystemLogs && systemLogLines.length > 0;
   const canLoadMoreSystemLogs =
-    systemLogLines.length > 0 &&
+    !isSystemLogsError && !systemLogsInvalid && systemLogLines.length > 0 &&
     (systemLogLines.length >= systemLogsLimit || isLoadingMoreSystemLogs);
   const activeTableColumnCount =
     activeTab === "members"
@@ -3844,6 +3849,7 @@ export default function AdminPanel() {
         </div>
 
         <div className="admin-log-toolbar">
+          <button type="button" disabled={isFetchingSystemLogs} onClick={() => void refetchSystemLogs()} className="h-10 rounded-2xl border border-slate-200 px-5 text-xs font-bold disabled:opacity-50">{translate('adminLogs.refresh')}</button>
           <input
             type="text"
             value={systemLogSearchTerm}
@@ -3865,7 +3871,7 @@ export default function AdminPanel() {
           <button
             type="button"
             onClick={handleClearSystemLogs}
-            disabled={isClearingSystemLogs}
+            disabled={isClearingSystemLogs || !systemLogs || isSystemLogsError || systemLogsInvalid}
             className="h-10 min-w-[140px] rounded-2xl border border-rose-200 bg-rose-50 px-5 text-[10px] font-black uppercase tracking-[0.2em] text-rose-700 transition-all hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
           >
             {isClearingSystemLogs
@@ -3875,8 +3881,11 @@ export default function AdminPanel() {
         </div>
 
         <div className="admin-log-output min-h-[260px] rounded-[28px] bg-slate-950 p-5 font-mono text-[11px] text-slate-200 shadow-inner" tabIndex={0} role="region" aria-label={translate("adminPanelPage.systemLogs")}>
-          {isInitialSystemLogsLoading ? (
-            <div className="space-y-3">
+          {isSystemLogsError || systemLogsInvalid ? <div role="alert" className="space-y-3 p-4 text-sm text-slate-200">
+            <p>{systemLogsInvalid ? translate('adminLogs.invalidResponse') : redactLogLine(getApiErrorDisplayMessage(systemLogsError, translate))}</p>
+            <button type="button" disabled={isFetchingSystemLogs} onClick={() => void refetchSystemLogs()} className="rounded-xl border border-slate-600 px-4 py-2 font-bold disabled:opacity-50">{translate('common.retry')}</button>
+          </div> : isInitialSystemLogsLoading || !systemLogs ? (
+            <div role="status" aria-label={translate('common.loading')} className="space-y-3">
               {[1, 2, 3, 4, 5].map((item) => (
                 <div
                   key={item}
@@ -3904,6 +3913,8 @@ export default function AdminPanel() {
             </div>
           )}
         </div>
+
+        {isFetchingSystemLogs && systemLogs && <p role="status" className="mt-3 text-xs text-slate-500">{translate('common.loading')}</p>}
 
         {canLoadMoreSystemLogs && (
           <button

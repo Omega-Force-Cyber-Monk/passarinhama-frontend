@@ -47,7 +47,8 @@ export type GlobalSearchResultType =
   | 'forum_topics'
   | 'forum_posts'
   | 'documents'
-  | 'document_folders';
+  | 'document_folders'
+  | 'members';
 
 export type GlobalSearchExtra = Record<string, unknown>;
 

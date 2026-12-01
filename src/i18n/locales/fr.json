@@ -123,7 +123,10 @@
     "selectAtLeastOne": "Sélectionnez au moins un(e) {field}.",
     "accessRestrictedTitle": "Acces restreint",
     "accessRestrictedMessage": "Votre acces a cette section a ete restreint par l'autorite. Veuillez la contacter si vous pensez devoir y avoir acces.",
-    "saving": "Enregistrement..."
+    "saving": "Enregistrement...",
+    "retry": "R?essayer",
+    "previous": "Pr?c?dent",
+    "next": "Suivant"
   },
   "languageSwitcher": {
     "ariaLabel": "Sélecteur de langue"
@@ -170,12 +173,6 @@
     "support": "Si le problème persiste, veuillez contacter le support."
   },
   "apiErrors": {
-    "default": "Un problème est survenu",
-    "network": "Impossible de joindre le serveur. Vérifiez votre connexion puis réessayez.",
-    "parsing": "Le serveur a renvoyé une réponse inattendue. Veuillez réessayer.",
-    "timeout": "La requête a mis trop de temps à aboutir. Veuillez réessayer.",
-    "authRequired": "Une authentification est nécessaire pour continuer. Veuillez vous reconnecter.",
-    "sessionExpired": "Votre session a expiré. Veuillez vous reconnecter.",
     "400": "La requête n'a pas pu être traitée. Vérifiez les informations saisies puis réessayez.",
     "403": "Vous n'avez pas l'autorisation d'effectuer cette action.",
     "404": "La ressource demandée est introuvable.",
@@ -188,6 +185,12 @@
     "502": "Le service est temporairement indisponible. Veuillez réessayer dans un instant.",
     "503": "Le serveur est temporairement indisponible. Veuillez réessayer dans un instant.",
     "504": "Le serveur a mis trop de temps à répondre. Veuillez réessayer.",
+    "default": "Un problème est survenu",
+    "network": "Impossible de joindre le serveur. Vérifiez votre connexion puis réessayez.",
+    "parsing": "Le serveur a renvoyé une réponse inattendue. Veuillez réessayer.",
+    "timeout": "La requête a mis trop de temps à aboutir. Veuillez réessayer.",
+    "authRequired": "Une authentification est nécessaire pour continuer. Veuillez vous reconnecter.",
+    "sessionExpired": "Votre session a expiré. Veuillez vous reconnecter.",
     "forbidden": "Vous n’avez pas l’autorisation d’effectuer cette action."
   },
   "login": {
@@ -1662,5 +1665,36 @@
     "redo": "Rétablir",
     "linkUrl": "Adresse du lien",
     "placeholder": "Écrivez votre texte..."
+  },
+  "searchPage": {
+    "title": "R?sultats de recherche",
+    "all": "Tous",
+    "query": "R?sultats pour ? {query} ?",
+    "categories": "Filtrer les r?sultats",
+    "emptyQuery": "Saisissez un terme pour afficher les r?sultats.",
+    "loading": "Chargement des r?sultats?",
+    "noResults": "Aucun r?sultat trouv?.",
+    "noCategoryResults": "Aucun r?sultat dans cette cat?gorie.",
+    "returnedCount": "{count} r?sultats dans cette r?ponse",
+    "pagination": "Pages des r?sultats",
+    "page": "Page {page} sur {total}",
+    "responseScope": "Ces pages affichent les r?sultats renvoy?s par le service de recherche. D?autres r?sultats peuvent exister ; pr?cisez votre recherche.",
+    "invalidResponse": "Le service de recherche a renvoy? une r?ponse incompatible. Veuillez r?essayer.",
+    "members": "Membres"
+  },
+  "memberProfile": {
+    "title": "Profil du membre",
+    "openProfile": "Voir le profil : {name}",
+    "accessRequired": "Le droit de consulter les membres est n?cessaire pour voir ce profil.",
+    "username": "Nom d?utilisateur",
+    "email": "Adresse e-mail",
+    "phone": "Num?ro de t?l?phone",
+    "location": "Localisation",
+    "online": "En ligne",
+    "notProvided": "Non renseign?"
+  },
+  "adminLogs": {
+    "refresh": "Actualiser les journaux",
+    "invalidResponse": "Le service de journaux a renvoy? une r?ponse incompatible. Veuillez r?essayer."
   }
 }

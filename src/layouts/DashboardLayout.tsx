@@ -1,5 +1,5 @@
 import { getVisibleNavigation } from "../utils/navigation";
-import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -42,11 +42,8 @@ import SidebarCategorySection from "./SidebarCategorySection";
 import {
   useGetUsersOnlineQuery,
 } from "../redux/features/members/membersApi";
-import {
-  useGetDashboardSearchQuery,
-  type GlobalSearchResult,
-  type GlobalSearchResultType,
-} from "../redux/features/dashboard/dashboardApi";
+import { SEARCH_PERMISSION_FEATURES, searchResultsPath } from "../utils/search";
+import MemberProfileModal from "../components/MemberProfileModal";
 import LanguageSwitcher from "../components/LanguageSwitcher";
 import { useI18n } from "../i18n";
 import { usePermissions } from "../hooks/usePermissions";
@@ -78,105 +75,6 @@ const buildInitials = (...values: Array<string | null | undefined>) => {
     .join("");
 };
 
-const formatSearchDate = (value?: string | null) => {
-  if (!value) return "";
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-  }).format(date);
-};
-
-const getSearchExtraString = (
-  extra: Record<string, unknown>,
-  key: string,
-): string | null => {
-  const value = extra[key];
-  if (typeof value === "string" && value.trim()) return value;
-  if (value && typeof value === "object" && "id" in value) {
-    const id = (value as { id?: unknown }).id;
-    return typeof id === "string" && id.trim() ? id : null;
-  }
-
-  return null;
-};
-
-const getSearchExtraStringFrom = (
-  extra: Record<string, unknown>,
-  keys: string[],
-): string | null => {
-  for (const key of keys) {
-    const value = getSearchExtraString(extra, key);
-    if (value) return value;
-  }
-
-  return null;
-};
-
-const getSearchResultPath = (result: GlobalSearchResult): string | null => {
-  switch (result.type) {
-    case "agenda":
-      return `/agenda/${result.id}`;
-    case "articles":
-      return `/articles/${result.id}`;
-    case "technicopro":
-      return `/technicopro/${result.id}`;
-    case "trainings":
-      return `/trainings/${result.id}`;
-    case "forums":
-      return `/forums/${result.id}`;
-    case "forum_topics": {
-      const forumId = getSearchExtraStringFrom(result.extra, [
-        "forum_id",
-        "forum",
-      ]);
-      return forumId ? `/forums/${forumId}/topics/${result.id}` : null;
-    }
-    case "forum_posts": {
-      const forumId = getSearchExtraStringFrom(result.extra, [
-        "forum_id",
-        "forum",
-      ]);
-      const topicId = getSearchExtraStringFrom(result.extra, [
-        "topic_id",
-        "topic",
-      ]);
-      return forumId && topicId ? `/forums/${forumId}/topics/${topicId}` : null;
-    }
-    case "documents": {
-      const folderId = getSearchExtraStringFrom(result.extra, [
-        "folder_id",
-        "document_folder_id",
-        "parent_id",
-      ]);
-      return folderId
-        ? `/documents/folder/${folderId}/file/${result.id}`
-        : null;
-    }
-    case "document_folders":
-      return `/documents/folder/${result.id}`;
-    default:
-      return null;
-  }
-};
-
-const SEARCH_PERMISSION_FEATURES: Partial<
-  Record<GlobalSearchResultType, Parameters<ReturnType<typeof usePermissions>["hasPermission"]>[0]>
-> = {
-  agenda: "event",
-  articles: "article",
-  technicopro: "technicopro",
-  trainings: "training",
-  forums: "forum",
-  forum_topics: "forum",
-  forum_posts: "forum",
-  documents: "document",
-  document_folders: "document",
-};
-
 const DashboardLayout: React.FC = () => {
   const { isAuthenticated, user } = useSelector(
     (state: RootState) => state.auth,
@@ -187,58 +85,32 @@ const DashboardLayout: React.FC = () => {
   const [trainingsDropdownOpen, setTrainingsDropdownOpen] = useState(false);
   const [technicoProDropdownOpen, setTechnicoProDropdownOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [selectedOnlineMemberId, setSelectedOnlineMemberId] = useState<string | null>(null);
   const dispatch = useDispatch();
   const location = useLocation();
   const isAdminRoute = location.pathname === "/admin";
   const navigate = useNavigate();
   const { translate } = useI18n();
-  const searchContainerRef = useRef<HTMLDivElement | null>(null);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
-  const normalizedSearchTerm = searchTerm.trim();
   const { hasPermission, canAccessAdminPanel } =
     usePermissions();
   const isSuperuser = canAccessAdminPanel;
+  const canViewMembers = hasPermission("user", "view");
   const canSearch = Object.values(SEARCH_PERMISSION_FEATURES).some(feature => hasPermission(feature, "view"));
 
   const { data: onlineUsersData } = useGetUsersOnlineQuery(undefined, {
     skip: !isAuthenticated,
   });
-  const {
-      currentData: searchResults,
-      isFetching: isSearchFetching,
-      isError: isSearchError,
-      refetch: refetchSearch,
-  } = useGetDashboardSearchQuery({q: debouncedSearchTerm, limit: 10}, {
-    skip: !isAuthenticated || !canSearch || !debouncedSearchTerm || !searchOpen,
-  });
-  useEffect(() => {
-    // Reopening a failed search retries once; error changes alone must not loop.
-    if (canSearch && searchOpen && debouncedSearchTerm && isSearchError && !isSearchFetching) void refetchSearch();
-  }, [searchOpen, debouncedSearchTerm, canSearch]);
-
   useEffect(() => {
     setArticlesDropdownOpen(location.pathname.startsWith("/articles"));
     setForumsDropdownOpen(location.pathname.startsWith("/forums"));
     setTrainingsDropdownOpen(location.pathname.startsWith("/trainings"));
     setTechnicoProDropdownOpen(location.pathname.startsWith("/technicopro"));
     setSidebarOpen(false);
-    setSearchOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        !searchContainerRef.current?.contains(event.target as Node)
-      ) {
-        setSearchOpen(false);
-      }
-    };
-
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+    if (location.pathname === "/search") setSearchTerm(new URLSearchParams(location.search).get("q") ?? "");
+  }, [location.pathname, location.search]);
 
   const getRoleLabel = (role?: string | null) => {
     const roleDetailsName = user?.role_details?.name;
@@ -263,7 +135,7 @@ const DashboardLayout: React.FC = () => {
   }, [user, translate]);
 
   const pageTitle =
-    navItems.find((item) =>
+    location.pathname === '/search' ? translate('searchPage.title') : navItems.find((item) =>
       item.path === "/"
         ? location.pathname === item.path
         : location.pathname === item.path ||
@@ -278,178 +150,13 @@ const DashboardLayout: React.FC = () => {
     user?.avatarInitials ||
     buildInitials(user?.first_name, user?.last_name);
   const onlineUsers = onlineUsersData?.users || [];
-  const visibleSearchResults = useMemo(() => {
-    const results = searchResults?.results ?? [];
-    if (!isAuthenticated || debouncedSearchTerm !== normalizedSearchTerm) return [];
-
-    return results.filter((result) => {
-      const feature = SEARCH_PERMISSION_FEATURES[result.type];
-      return feature ? hasPermission(feature, "view") : false;
-    });
-  }, [hasPermission, isAuthenticated, searchResults?.results, debouncedSearchTerm, normalizedSearchTerm]);
-  const hasSearchResults = visibleSearchResults.length > 0;
-  const searchResultCount = visibleSearchResults.length;
   const trimmedSearchTerm = searchTerm.trim();
-
-  const executeSearch = async (query: string, force = false) => {
-    const trimmedQuery = query.trim();
-    if (!isAuthenticated || !canSearch || !trimmedQuery) {
-      setSearchOpen(false);
-      setDebouncedSearchTerm('');
-      return;
-    }
-
-    setSearchOpen(true);
-    if (trimmedQuery !== debouncedSearchTerm) setDebouncedSearchTerm(trimmedQuery);
-    else if (force && searchOpen && !isSearchFetching) void refetchSearch();
+  const handleSearchSubmit = () => {
+    if (isAuthenticated && canSearch && trimmedSearchTerm) navigate(searchResultsPath(trimmedSearchTerm));
   };
-
-  useEffect(() => {
-    const trimmedQuery = searchTerm.trim();
-    if (!trimmedQuery) {
-      setSearchOpen(false);
-      setDebouncedSearchTerm('');
-      return;
-    }
-
-    const timeoutId = window.setTimeout(() => {
-      void executeSearch(trimmedQuery);
-    }, 300);
-
-    return () => window.clearTimeout(timeoutId);
-  }, [searchTerm]);
-
-  const handleSearchSubmit = async () => {
-    await executeSearch(searchTerm, true);
+  const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") { event.preventDefault(); handleSearchSubmit(); }
   };
-
-  const handleSearchKeyDown = async (
-    event: React.KeyboardEvent<HTMLInputElement>,
-  ) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      await handleSearchSubmit();
-    }
-
-    if (event.key === "Escape") {
-      setSearchOpen(false);
-    }
-  };
-
-  const handleResultNavigation = (path: string) => {
-    setSearchOpen(false);
-    navigate(path);
-  };
-
-  const getResultIcon = (type: GlobalSearchResultType) => {
-    switch (type) {
-      case "agenda":
-        return Calendar;
-      case "articles":
-        return FileText;
-      case "technicopro":
-        return Wrench;
-      case "trainings":
-        return BookOpen;
-      case "forums":
-      case "forum_topics":
-      case "forum_posts":
-        return MessageSquare;
-      case "documents":
-      case "document_folders":
-        return FolderOpen;
-      default:
-        return FileText;
-    }
-  };
-
-  const getResultTypeLabel = (type: GlobalSearchResultType) =>
-    translate(`layout.searchType${type
-      .split("_")
-      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-      .join("")}`);
-
-  const buildResultMeta = (result: GlobalSearchResult) =>
-    [
-      result.snippet,
-      formatSearchDate(result.created_at),
-      result.matched_fields.length
-        ? translate("layout.searchMatchedFields", {
-            fields: result.matched_fields.slice(0, 2).join(", "),
-          })
-        : "",
-    ]
-      .filter(Boolean)
-      .join(" • ");
-
-  const renderSearchResults = () => (
-    <div className="overflow-hidden rounded-[14px] border border-[var(--archi-border)] bg-white shadow-[0_20px_50px_rgba(15,23,42,0.12)]">
-      {isSearchFetching ? (
-        <div className="px-4 py-3 text-[12px] font-medium text-[var(--archi-secondary)]">
-          {translate("layout.searching")}
-        </div>
-      ) : isSearchError ? (
-        <div className="px-4 py-3 text-[12px] font-medium text-[var(--archi-red)]">
-          {translate("layout.searchFailed")}
-        </div>
-      ) : trimmedSearchTerm && hasSearchResults ? (
-        <div>
-          <div className="border-b border-slate-100 px-4 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--archi-muted)]">
-            {translate("layout.searchResultsCount", {
-              count: searchResultCount,
-            })}
-          </div>
-          <div className="max-h-[420px] overflow-y-auto py-2">
-            {visibleSearchResults.map((result) => {
-              const ResultIcon = getResultIcon(result.type);
-              const path = getSearchResultPath(result);
-              const meta = buildResultMeta(result);
-
-              return (
-                <button
-                  key={`${result.type}-${result.id}-${result.index}`}
-                  type="button"
-                  disabled={!path}
-                  onClick={() => {
-                    if (path) {
-                      handleResultNavigation(path);
-                    }
-                  }}
-                  className="flex w-full items-start gap-3 px-3 py-2.5 text-left transition-colors hover:bg-[var(--archi-surface-soft)] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
-                >
-                  <ResultIcon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--archi-muted)]" />
-                  <div className="min-w-0 flex-1">
-                    <div className="mb-1 flex min-w-0 flex-wrap items-center gap-2">
-                      <span className="rounded-full bg-slate-100 px-2 py-[2px] text-[9px] font-bold uppercase tracking-[0.08em] text-slate-500">
-                        {getResultTypeLabel(result.type)}
-                      </span>
-                      {!path ? (
-                        <span className="text-[10px] font-semibold text-[var(--archi-red)]">
-                          {translate("layout.searchUnavailable")}
-                        </span>
-                      ) : null}
-                    </div>
-                    <div className="truncate text-[12.5px] font-semibold text-[var(--archi-text)]">
-                      {result.title}
-                    </div>
-                    {meta ? (
-                      <div className="line-clamp-2 break-words text-[11px] text-[var(--archi-secondary)]">
-                        {meta}
-                      </div>
-                    ) : null}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ) : trimmedSearchTerm ? (
-        <div className="px-4 py-3 text-[12px] font-medium text-[var(--archi-secondary)]">
-          {translate("layout.searchNoResults", { query: trimmedSearchTerm })}
-        </div>
-      ) : null}
-    </div>
-  );
 
   return (
     <div className="flex min-h-screen bg-[var(--archi-bg)] text-[var(--archi-text)]">
@@ -607,9 +314,14 @@ const DashboardLayout: React.FC = () => {
               const gradient = avatarGradients[index % avatarGradients.length];
 
               return (
-                <div
+                <button
+                  type="button"
                   key={onlineUser.id}
-                  className="flex items-center gap-2.5 rounded-[10px] px-2 py-[5px] transition-colors hover:bg-[var(--archi-surface-soft)]"
+                  disabled={!canViewMembers || !onlineUser.id}
+                  onClick={() => setSelectedOnlineMemberId(onlineUser.id)}
+                  aria-label={translate("memberProfile.openProfile", {name: onlineName})}
+                  title={!canViewMembers ? translate("memberProfile.accessRequired") : onlineName}
+                  className="flex w-full items-center gap-2.5 rounded-[10px] px-2 py-[5px] text-left transition-colors hover:bg-[var(--archi-surface-soft)] focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default cursor-pointer"
                 >
                   <div className="relative shrink-0">
                     <div
@@ -630,7 +342,7 @@ const DashboardLayout: React.FC = () => {
                   <span className="truncate text-xs font-medium text-[var(--archi-secondary)]">
                     {onlineName}
                   </span>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -695,42 +407,19 @@ const DashboardLayout: React.FC = () => {
           <div className="min-w-0 flex-1 break-words text-[15px] font-semibold text-[var(--archi-text)]">
             {pageTitle}
           </div>
-          <div ref={searchContainerRef} className="dashboard-search relative min-w-0">
+          <div className="dashboard-search relative min-w-0">
             <div className="relative rounded-[10px] border border-[var(--archi-border)] bg-[var(--archi-surface-soft)] focus-within:border-[var(--archi-accent)] focus-within:bg-white focus-within:archi-surface-ring">
               <input
-                ref={searchInputRef}
                 type="text"
                 disabled={!canSearch}
                 aria-label={translate("layout.searchButton")}
-                aria-expanded={searchOpen}
-                aria-controls="global-search-results"
                 placeholder={translate("layout.searchPlaceholder")}
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
-                onFocus={() => {
-                  if (canSearch && trimmedSearchTerm) {
-                    setSearchOpen(true);
-                    if (searchOpen && isSearchError && !isSearchFetching) void refetchSearch();
-                  }
-                }}
                 onKeyDown={handleSearchKeyDown}
                 className="block w-full min-w-0 rounded-[10px] border-0 bg-transparent py-2 pl-3 pr-20 text-[13px] outline-none placeholder:text-[var(--archi-muted)]"
               />
-              {searchTerm ? (
-                <button
-                  type="button"
-                  aria-label={translate("layout.searchClear")}
-                  onClick={() => {
-                    setSearchTerm("");
-                    setSearchOpen(false);
-                    setDebouncedSearchTerm('');
-                    searchInputRef.current?.focus();
-                  }}
-                  className="absolute inset-y-0 right-10 flex w-8 items-center justify-center text-[var(--archi-muted)] hover:text-[var(--archi-text)]"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              ) : null}
+
               <button
                 type="button"
                 onClick={handleSearchSubmit}
@@ -741,11 +430,7 @@ const DashboardLayout: React.FC = () => {
                 <Search className="h-4 w-4" />
               </button>
             </div>
-            {searchOpen ? (
-              <div id="global-search-results" className="absolute right-0 top-[calc(100%+10px)] z-40 w-full" aria-live="polite">
-                {renderSearchResults()}
-              </div>
-            ) : null}
+
           </div>
           <LanguageSwitcher compact className="shrink-0" />
           <a
@@ -759,6 +444,7 @@ const DashboardLayout: React.FC = () => {
           </a>
         </header>
 
+        <MemberProfileModal memberId={selectedOnlineMemberId} onClose={() => setSelectedOnlineMemberId(null)} />
         <main className="min-w-0 flex-1">
           <Suspense fallback={<LoadingIndicator />}>
             <Outlet />
