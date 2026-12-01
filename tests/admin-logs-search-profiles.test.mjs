@@ -8,6 +8,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { SEARCH_PERMISSION_FEATURES, getSearchResultPath, visibleSearchResults, searchResultsPath } from '../src/utils/search.ts';
 import { redactLogLine } from '../src/utils/systemLogs.ts';
 import { authorizeRequest } from '../src/redux/features/api/mutationAuthorization.ts';
+import { createRequire } from 'module';
+
+const require = createRequire(import.meta.url);
+
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const parse = path => ts.createSourceFile(path, read(path), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const en = JSON.parse(read('src/i18n/locales/en.json'));
@@ -62,8 +66,24 @@ test('member details query is on demand, authorized, and keyed to the selected m
   h.c.grants=[];assert.equal(h.render({memberId:'b'}),null);assert.equal(h.calls.at(-1)[2].skip,true);
   h.c.grants=['user'];h.query.currentData={id:'a',first_name:'Private A',email:'private@example.test'};let tree=h.render({memberId:'b'});assert.equal(h.calls.at(-1)[1],'b');assert.doesNotMatch(markup(tree),/Private A|private@example/);assert.match(markup(tree),/Loading/);
   h.query.currentData={id:'b',first_name:'Alice',last_name:'Example',email:'alice@example.test',phone:'+33 1 23 45',city:'Paris',country:'France',is_online:true,avatar_url:'javascript:bad'};
-  tree=h.render({memberId:'b'});const html=markup(tree);assert.match(html,/Alice Example|Paris, France/);assert.match(html,/mailto:alice%40example.test/);assert.match(html,/tel:\+3312345/);assert.match(html,/Not provided/);assert.doesNotMatch(html,/javascript:|undefined|null/);
+  tree=h.render({memberId:'b'});const html=markup(tree);assert.match(html,/Alice Example|Paris, France/);assert.match(html,/mailto:alice%40example.test/);assert.match(html,/tel:\+3312345/);assert.doesNotMatch(html,/Not provided|javascript:|undefined|null/);
   h.query.isError=true;h.query.error={data:{detail:'Profile unavailable'}};tree=h.render({memberId:'b'});assert.match(markup(tree),/Profile unavailable/);assert.doesNotMatch(markup(tree),/alice@example/);all(tree,'button')[0].props.onClick();assert.equal(h.calls.at(-1),'retry');
+});
+test('Username combines available first/last names in English and French while preserving other profile fields',()=>{
+  for(const locale of ['en','fr']){
+    const dictionary=JSON.parse(read(`src/i18n/locales/${locale}.json`));
+    const localized=key=>key.split('.').reduce((value,part)=>value?.[part],dictionary);
+    for(const[first_name,last_name,expected]of[['Alice','Example','Alice Example'],['Alice',null,'Alice'],[null,'Example','Example'],['  Alice','Example  ','Alice Example'],['','',null],[null,null,null],[undefined,undefined,null]]){
+      const h=harness('src/components/MemberProfileModal.tsx',{useI18n:()=>({translate:localized,localeCode:locale})});
+      h.query.currentData={id:'member',first_name,last_name,username:'ignored-separate-property',email:'alice@example.test',phone:'+33 1 23 45',city:'Paris',country:'France',is_online:true,avatar_url:'https://example.test/avatar.webp'};
+      const tree=h.render({memberId:'member'}),fields=all(tree,'dl')[0].props.children[0];
+      const usernameField=fields.find(field=>field.props.key==='memberProfile.username');
+      assert.equal(all(usernameField,'dt')[0].props.children[0],localized('memberProfile.username'));
+      assert.equal(all(usernameField,'dd')[0].props.children[0],expected??localized('memberProfile.notProvided'));
+      const html=markup(tree);assert.doesNotMatch(html,/ignored-separate-property/);assert.match(html,/mailto:alice%40example.test/);assert.match(html,/tel:\+3312345/);assert.match(html,/Paris, France/);
+      assert.equal(all(tree,'img')[0].props.src,'https://example.test/avatar.webp');assert.ok(html.includes(localized('memberProfile.online')));
+    }
+  }
 });
 test('Members search opens the shared authorized profile modal without exposing contact snippets',()=>{
   const h=harness('src/pages/SearchResults.tsx');h.query.currentData={results:[{...result('members','member-a',{email:'hidden@example.test',city:'hidden-location'}),snippet:'hidden@example.test hidden-location'}]};
