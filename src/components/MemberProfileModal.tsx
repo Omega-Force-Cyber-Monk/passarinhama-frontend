@@ -13,14 +13,14 @@ export default function MemberProfileModal({ memberId, onClose }: { memberId: st
   const canView = hasPermission('user', 'view');
   const { currentData: member, isFetching, isError, error, refetch } = useGetUserByIdQuery(memberId ?? '', { skip: !memberId || !canView, refetchOnMountOrArgChange: true });
   const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
+  const username = [member?.first_name, member?.last_name].filter(Boolean).join(' ').trim();
   const name = [member?.first_name, member?.last_name].filter(Boolean).join(' ') || translate('common.member');
   const notProvided = translate('memberProfile.notProvided');
   const phone = member?.phone || member?.mobile || '';
   const email = member?.email || '';
   const location = [member?.city, member?.country].filter(Boolean).join(', ');
   const fields = [
-    // No username field is defined by the current member-detail contract.
-    { label: 'memberProfile.username', value: '', icon: UserRound, href: undefined },
+    { label: 'memberProfile.username', value: username, icon: UserRound, href: undefined },
     { label: 'memberProfile.email', value: email, icon: Mail, href: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? `mailto:${encodeURIComponent(email)}` : undefined },
     { label: 'memberProfile.phone', value: phone, icon: Phone, href: /^\+?[\d\s().-]{3,30}$/.test(phone) ? `tel:${phone.replace(/[^+\d]/g, '')}` : undefined },
     { label: 'memberProfile.location', value: location, icon: MapPin, href: undefined },

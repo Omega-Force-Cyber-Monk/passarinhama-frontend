@@ -9,7 +9,7 @@ Date: 2026-12-02
 | Administration Logs | **FRONTEND IMPLEMENTED — LIVE VERIFICATION REQUIRED** | Confirmed query/render mismatch corrected; rendered state and real RTK request/cache tests pass. Authenticated log contents/browser behavior remain unverified. |
 | Dedicated search page | **FRONTEND IMPLEMENTED — LIVE VERIFICATION REQUIRED** | URL submission, permissions, returned-result filters/pagination, navigation, translations, and shared RTK caching tested. Public API accepts limit 100 and supports Members. |
 | Search beyond the first 100 matches | **BLOCKED BY BACKEND CONTRACT** | Maximum limit 100 confirmed; no offset/cursor/page contract found. No pagination parameters invented. |
-| Clickable Members Online / profile modal | **FRONTEND IMPLEMENTED — LIVE VERIFICATION REQUIRED** | On-demand, selected-ID member query; permission checks, safe contact links, missing values, and stale-target suppression tested. Distinct username field remains unconfirmed. |
+| Clickable Members Online / profile modal | **FRONTEND IMPLEMENTED — LIVE VERIFICATION REQUIRED** | On-demand, selected-ID member query; permission checks, safe contact links, missing values, and stale-target suppression tested. Username uses the combined first and last name, as confirmed by the owner. |
 
 The changes reuse the current layout, shared Modal, translations, permission hook, and RTK endpoints. No authentication policy, role/direct-permission merging, dependencies, production startup/build configuration, commit, push, or deployment changed. Existing permission checkboxes, null-ID placeholder handling, POST/PATCH save behavior, counts, Calendar/Agenda, Home, document handling, and security regressions remain covered by the full suite.
 
@@ -28,7 +28,7 @@ Lines remain React text children. Common password/token/authorization/cookie pat
 | `GET /settings/admin/logs?limit=8&search=...` | `AdminSystemLogsParams`: optional limit/search; response has `lines:string[]`, size/date, downloadable flag. Unauthenticated live request returned HTTP 401. | Existing hook, parameters, and Admin cache tag retained. |
 | `GET /settings/admin/logs/download`; `DELETE /settings/admin/logs` | Existing administrative download/clear endpoints. | Existing flows preserved; no live mutations performed. |
 | `GET /home/?q=...&limit=...&type=...` | Existing shared search query; live HTTP 200 for limit 10 and 100, HTTP 422 for limits above 100. Members type confirmed. | Full page requests limit 100 once per trimmed query; existing normalized cache key and Search invalidation retained. |
-| `GET /user/users/online` | Existing presence count and stable IDs, names, initials, avatar, last-seen fields. No contact/username contract. | Presence query unchanged; no new polling or eager profile reads. |
+| `GET /user/users/online` | Existing presence count and stable IDs, names, initials, avatar, last-seen fields. No contact details. | Presence query unchanged; no new polling or eager profile reads. |
 | `GET /user/users/{id}` | Existing regular member-detail query, also used by Member Directory. Client request policy requires Members View; known profile fields include first/last name, email, phone/mobile, avatar, city/country, online status. | Queried only for a selected authorized member. No new administrative/public profile endpoint. |
 
 Read-only network checks used no credentials. The public OpenAPI response was HTTP 200 with `"paths":{}`, so it did not establish additional contracts. Web browsing could not retrieve the API URL; direct PowerShell HTTP checks outside the network sandbox succeeded. Browser and HTTP checks are distinguished below.
@@ -57,7 +57,7 @@ Existing online entries now use native buttons with hover, cursor, keyboard focu
 
 `MemberProfileModal.tsx` uses the shared responsive Modal and its existing close, Escape, scrolling, focus-trap, and focus-restoration lifecycle. It displays the selected member's name, photo or initials, backend online status, and permitted contact/location fields. Invalid/missing/broken avatar sources fall back to initials. Valid email and telephone values use safe mailto/tel links; location comes only from the member's existing city/country fields. Empty fields show translated Not provided.
 
-The current member-detail type has no distinct username field. The username row therefore shows Not provided rather than relabelling an email or inventing an identifier. Backend confirmation is needed if a separate username is required.
+In Archicopro, Username is the member's combined `first_name` and `last_name`: filter out missing values, join with a space, and trim the result. Either name alone is sufficient. The existing translated Not provided fallback applies only when the combined value is empty. No separate username property, backend change, database change, or new endpoint is needed. The profile photo, email, phone, location, online status, authorization, and privacy guards are unchanged.
 
 The existing `useGetUserByIdQuery` is skipped until a stable member ID is selected and Members View is granted. It uses RTK `currentData` and also checks the returned ID before rendering, preventing A's details from appearing for B. Closing removes the active selection. Errors show Retry, 403 retains Access Restricted, and authorization loss withholds the entire modal. No eager detail query per online member or additional presence polling was added. Full private profile objects are never sourced from the public search payload.
 
@@ -95,7 +95,7 @@ Automatic approval review rejected a follow-up request to count nonempty email/c
 
 Unauthenticated `GET /settings/admin/logs?limit=8` returned HTTP 401. That is not evidence of a backend fault; authenticated log lines and response compatibility still require verification. No backend change for Logs is confirmed necessary. If its authorized response differs from `lines:string[]`, supply a sanitized example so the mapping can be corrected without fabricating logs.
 
-For `GET /user/users/{id}`, confirm the authorized username field and intended contact visibility for ordinary members. If Members Online profiles must be accessible to users lacking Members View, provide a restricted, authorized public-profile contract; do not expose the existing full profile or relax the current client guard. No such new endpoint is invented here.
+For `GET /user/users/{id}`, confirm intended contact visibility for ordinary members. Username needs no additional contract: it uses the existing first/last name fields. If Members Online profiles must be accessible to users lacking Members View, provide a restricted, authorized public-profile contract; do not expose the existing full profile or relax the current client guard. No such new endpoint is invented here.
 
 ## Files created or modified
 
@@ -136,5 +136,11 @@ Automated tests invoke current rendered JSX/handlers and query skip decisions wi
 1. Resolve/review unauthenticated Members search visibility server-side; verify module/resource/field ACLs and totals with authorized accounts.
 2. Establish pagination/continuation for queries exceeding the confirmed 100-result cap.
 3. Verify authenticated Logs data, filtering, Load More, Refresh and Retry against the actual backend; do not clear production logs for testing.
-4. Verify profile contact visibility and any distinct username field with an authorized disposable member.
+4. Verify profile contact visibility with an authorized disposable member. Username is already defined as the combined first and last name.
 5. Complete desktop/mobile native browser checks for Search click/Enter, accented queries, refresh/back/forward, result navigation, errors, member selection/switch/close/reopen, images, keyboard/focus restoration, and English/French switching. No feature is classified as live/browser verified in this report.
+
+## Username correction — 2026-12-02
+
+The owner confirmed that Archicopro Username is the combined first and last name. `MemberProfileModal.tsx` now displays that value using the existing name fields, with no lookup of a separate username property. Only an empty combined value uses the existing localized fallback. English/French labels, other profile fields, and authorization/privacy restrictions are preserved.
+
+This follow-up changes only the modal, its focused regression test file, and this report. Tests cover both names, either name alone, surrounding whitespace, empty/missing names, ignoring a separate username property, both languages, and unchanged photo/contact/location/online details. TypeScript and the existing lint script passed (exit 0); the relevant profile/search/Home regression run passed **19 tests, 0 failures**. `git diff --check` passed. No backend, database, endpoint, or translation changes were required.
