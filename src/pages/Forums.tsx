@@ -61,6 +61,7 @@ import {
 } from "../redux/features/forum/forumApi";
 import { useUploadFileMutation } from "../redux/features/articles/articlesApi";
 import { usePermissions } from "../hooks/usePermissions";
+import { canManageForum } from "../redux/features/auth/resourceAuthorization";
 import { getApiErrorDisplayMessage } from "../utils/apiErrorMessages";
 
 // Forum view models
@@ -558,7 +559,8 @@ export default function Forums() {
     const editingTopic = isEditTopicModalOpen ? topics.find((topic) => topic.id === editTopicData.id) : undefined;
     const allowed = isEditPostModalOpen ? Boolean(editingPost && canManagePost(editingPost, "edit"))
       : isEditTopicModalOpen ? Boolean(editingTopic && canEditTopic(editingTopic))
-      : isNewForumModalOpen || isEditForumModalOpen ? isSuperuser
+      : isEditForumModalOpen ? canEditForum(editForumData.id)
+      : isNewForumModalOpen ? canCreateForum
       : isModalOpen ? canCreateTopic && canPostToForum(formData.forumId) : canPostMessage;
     if (!allowed) throw new Error("Forbidden");
     try {
@@ -566,9 +568,10 @@ export default function Forums() {
       data.append("file", file);
       const response = await uploadFile({ formData: data, authorization: {
         feature: "forum",
+        resourceKind: isNewForumModalOpen || isEditForumModalOpen ? "forum" : undefined,
         forumId: editingTopic?.forumId || (editingPost ? editPostData.forumId : isModalOpen ? formData.forumId : selectedForumId || undefined),
         topicId: editingPost?.topicId || (!isModalOpen && !editingTopic ? selectedTopicId || undefined : undefined),
-        resourceId: editingPost?.id || editingTopic?.id,
+        resourceId: isEditForumModalOpen ? editForumData.id : editingPost?.id || editingTopic?.id,
       } }).unwrap();
       return response.url;
     } catch (error) {
@@ -891,7 +894,7 @@ export default function Forums() {
     forum: ForumWithMeta,
   ) => {
     event.stopPropagation();
-    if (!canEditForum) return;
+    if (!canEditForum(forum.id)) return;
     setEditForumData({
       id: forum.id,
       name: forum.name,
@@ -906,7 +909,7 @@ export default function Forums() {
 
   const handleUpdateForum = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canEditForum) return;
+    if (!canEditForum(editForumData.id)) return;
 
     if (!editForumData.name.trim()) {
       showRequiredFieldError(translate("forumsPage.forumName"));
@@ -1198,7 +1201,7 @@ export default function Forums() {
     forumId: string,
   ) => {
     event.stopPropagation();
-    if (!canDeleteForum) return;
+    if (!canDeleteForum(forumId)) return;
     setDeleteTarget({ kind: "forum", id: forumId });
     setIsConfirmOpen(true);
   };
@@ -1269,13 +1272,13 @@ export default function Forums() {
   };
 
   const canViewForum = hasPermission("forum", "view");
-  const canCreateForum = isSuperuser;
+  const canCreateForum = canViewForum && hasPermission("forum", "create");
   const canCreateTopic = hasPermission("forum", "create") &&
     (isSuperuser || Boolean(forumData?.results.some((forum) => forum.can_post === true)));
   const canPostToForum = (id: string) => canCreateIn("forum", forumData?.results.find((forum) => forum.id === id)?.can_post);
   const canPostMessage = canViewForum && canReply(forumData?.results.find((forum) => forum.id === selectedForumId)?.can_post, selectedTopic?.isLocked);
-  const canEditForum = isSuperuser;
-  const canDeleteForum = isSuperuser;
+  const canEditForum = (id?: string) => canManageForum(user, forumData?.results.find(forum => forum.id === id), "edit");
+  const canDeleteForum = (id?: string) => canManageForum(user, forumData?.results.find(forum => forum.id === id), "delete");
   const canPinTopic = isSuperuser;
   const canEditTopic = (topic: Topic) => canModify("forum", forumTopicsData?.results.find((item) => item.id === topic.id), "edit");
   const canDeleteTopic = (topic: Topic) => canModify("forum", forumTopicsData?.results.find((item) => item.id === topic.id), "delete", topic.replyCount === 0);
@@ -1283,7 +1286,7 @@ export default function Forums() {
     canModify("forum", topicPostsData?.results.find((item) => item.id === post.id), action);
   const canDeleteTarget = (target: DeleteTarget | null) => {
     if (!target) return false;
-    if (target.kind === "forum") return canDeleteForum;
+    if (target.kind === "forum") return canDeleteForum(target.id);
     if (target.kind === "topic") {
       const topic = topics.find((item) => item.id === target.id);
       return Boolean(topic && canDeleteTopic(topic));
@@ -1389,9 +1392,9 @@ export default function Forums() {
                         </div>
                       </div>
                       <div className="forum-row-actions">
-                        {(canEditForum || canDeleteForum) && (
+                        {(canEditForum(forum.id) || canDeleteForum(forum.id)) && (
                           <div className="flex items-center gap-2">
-                            {canEditForum && (
+                            {canEditForum(forum.id) && (
                               <button
                                 type="button"
                                 onClick={(event) =>
@@ -1403,7 +1406,7 @@ export default function Forums() {
                                 <Edit2 className="w-4 h-4" />
                               </button>
                             )}
-                            {canDeleteForum && (
+                            {canDeleteForum(forum.id) && (
                               <button
                                 type="button"
                                 onClick={(event) =>
@@ -2234,7 +2237,7 @@ export default function Forums() {
         </form>
       </Modal>
       <Modal
-        isOpen={isEditForumModalOpen && canEditForum}
+        isOpen={isEditForumModalOpen && canEditForum(editForumData.id)}
         onClose={() => {
           setIsEditForumModalOpen(false);
           setEditForumData(getDefaultForumFormData());

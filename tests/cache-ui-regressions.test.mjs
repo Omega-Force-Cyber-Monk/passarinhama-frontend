@@ -37,8 +37,52 @@ test('Admin wrong-record effect cannot populate or submit a new target, includin
 test('Admin dirty draft survives same-record server refresh and resets on intentional target switch',()=>{
   const c=adminContext();c.isEditorDetailReady=true;c.memberDetail={id:'B',first_name:'Saved',last_name:'Member',email:'b@test.invalid'};
   const sync=evaluate(effect(admin,'const sync ='),c);sync();c.formData={...c.formData,first_name:'Unsaved'};
-  c.memberDetail={...c.memberDetail,last_name:'Server change'};sync();assert.equal(c.formData.first_name,'Unsaved');assert.equal(c.hasDraftConflict,true);
+  c.memberDetail={...c.memberDetail,last_name:'Server change'};sync();assert.equal(c.formData.first_name,'Unsaved');assert.equal(c.formData.last_name,'Member');assert.equal(c.hasDraftConflict,false);
   c.editingItem={id:'C'};c.memberDetail={id:'C',first_name:'C',last_name:'Member',email:'c@test.invalid'};sync();assert.equal(c.formData.first_name,'C');
+});
+
+test('Admin member initialization settles and never replaces the open draft on refresh',()=>{
+  const c=adminContext();c.isEditorDetailReady=true;c.memberDetail={id:'B',first_name:'B',last_name:'Member',email:'b@test.invalid',role_id:'role',is_payment_validated:false,is_superuser:false};
+  let updates=0;c.setFormData=value=>{updates++;c.formData=value;};
+  const sync=evaluate(effect(admin,'const sync ='),c);sync();
+  // Empty category arrays have new references on ordinary Admin renders, rerunning this effect.
+  for(let i=0;i<5;i++)sync();
+  assert.equal(updates,1,'a pristine form must settle instead of repeatedly setting state');
+  c.formData={...c.formData,is_payment_validated:true,is_superuser:true,phone:'unsaved'};
+  c.memberDetail={...c.memberDetail,first_name:'Refetched',is_payment_validated:true};sync();
+  assert.equal(updates,1);assert.equal(c.formData.phone,'unsaved');assert.equal(c.formData.first_name,'B');
+});
+
+test('Admin boolean reverts compare against initialized details rather than a stale list row',async()=>{
+  for(const value of [false,true]){
+    const c=adminContext();c.isEditorDetailReady=true;
+    c.editingItem={id:'B',is_payment_validated:value,is_superuser:value};
+    c.memberDetail={id:'B',first_name:'B',last_name:'Member',email:'b@test.invalid',role_id:'role',is_payment_validated:!value,is_superuser:!value};
+    evaluate(effect(admin,'const sync ='),c)();
+    c.formData={...c.formData,is_payment_validated:value,is_superuser:value};
+    await evaluate(init(admin,'handleSubmit'),c)({preventDefault(){}});
+    assert.equal(c.writes[0].body.is_payment_validated,value);
+    assert.equal(c.writes[0].body.is_superuser,value);
+  }
+});
+
+test('Admin member background errors keep usable current details editable, without accepting a different target',()=>{
+  const ready=init(admin,'isEditorDetailReady');
+  for(const [detail,expected] of [[{id:'B'},true],[undefined,false],[{id:'A'},false]]){
+    assert.equal(evaluate(ready,{activeTab:'members',viewingItem:detail,editingItem:{id:'B'},isCurrentDetailError:true}),expected);
+  }
+  assert.equal(evaluate(ready,{activeTab:'articles',viewingItem:{id:'B'},editingItem:{id:'B'},isCurrentDetailError:true}),false);
+});
+
+test('reopening an Admin member initializes fresh booleans after discarding the previous draft',()=>{
+  const c=adminContext();c.isEditorDetailReady=true;
+  c.memberDetail={id:'B',first_name:'B',last_name:'Member',email:'b@test.invalid',is_payment_validated:false,is_superuser:false};
+  const sync=evaluate(effect(admin,'const sync ='),c);sync();
+  c.formData={...c.formData,is_payment_validated:true,is_superuser:true};sync();
+  assert.equal(c.formData.is_superuser,true);
+  // handleOpenModal clears this snapshot for every open, even for the same ID.
+  c.editorDraft.current=null;sync();
+  assert.equal(c.formData.is_payment_validated,false);assert.equal(c.formData.is_superuser,false);
 });
 
 test('member role selection survives detail synchronization and sends only the selected stable role ID',async()=>{

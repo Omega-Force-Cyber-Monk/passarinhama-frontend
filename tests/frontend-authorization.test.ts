@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import type { UserProfile } from '../src/redux/features/auth/authTypes';
 import { PERMISSION_FEATURES, hasPermission, canAccessAdminPanel, canAccessModeration } from '../src/redux/features/auth/permissionUtils';
-import { canModifyResource, canReplyToTopic, canCreateInResource, canDeleteFolder, ordinaryAccountPayload } from '../src/redux/features/auth/resourceAuthorization';
+import { canModifyResource, canReplyToTopic, canCreateInResource, canDeleteFolder, canEditFolder, canManageForum, ordinaryAccountPayload } from '../src/redux/features/auth/resourceAuthorization';
 import { authorizeRequest } from '../src/redux/features/api/mutationAuthorization';
 
 const user = (action?: string, extra = {}): UserProfile => ({
@@ -80,7 +80,7 @@ async function client(run: (h: ReturnType<typeof harness>) => Promise<void>) {
 function harness() {
   const h = {
     profile: user('edit'), owner: 'owner' as string | undefined, canPost: true, locked: false as boolean | undefined,
-    replies: 0, canUpload: true, profileStatus: 200, writeStatus: 200, afterRead: undefined as (() => void) | undefined,
+    replies: 0, canUpload: true, forumTopics: 0, forumPosts: 0, forumWritable: true, profileStatus: 200, writeStatus: 200, afterRead: undefined as (() => void) | undefined,
     writes: [] as Request[], requests: [] as string[],
     signIn(actor: UserProfile = h.profile) { store.dispatch(setCredentials({ access_token: 'token', user: actor })); store.dispatch(sessionResolved({ user: actor, sessionVersion: store.getState().auth.sessionVersion })); },
     async call(name: string, args: any) {
@@ -98,9 +98,10 @@ function harness() {
       else if (path === '/user/users/me' && request.method === 'GET') { data = h.profile; status = h.profileStatus; }
       else if (path.endsWith('/dashboard/upcoming-events')) data = [];
       else if (request.method !== 'GET') { h.writes.push(request.clone()); status = h.writeStatus; data = { id: 'record', results: [], backups: [] }; }
-      else if (path === '/forums/forums') data = { total: 1, total_pages: 1, results: [{ id: 'forum', can_post: h.canPost }] };
+      else if (path === '/forums/forums') data = { total: 1, total_pages: 1, results: [{ id: 'forum', can_post: h.canPost, can_write: h.forumWritable, topic_count: h.forumTopics, post_count: h.forumPosts }] };
       else if (path === '/forums/forums/forum/topics') data = { total: 1, total_pages: 1, results: [{ id: 'record', author: { id: h.owner }, is_locked: h.locked, reply_count: h.replies }] };
       else if (path === '/forums/topics/record/posts') data = { total: 1, total_pages: 1, results: [{ id: 'post', author: { id: h.owner } }] };
+      else if (path === '/documents/documents/folders') data = [{ id: 'folder', can_upload: h.canUpload, children: [{ id: 'nested', children: [] }] }];
       else if (path === '/documents/documents') data = { folder: { id: 'folder', can_upload: h.canUpload }, documents: [{ ...(h.owner === undefined ? { id: 'record' } : resource('document', h.owner)), folder_id: 'folder' }] };
       else {
         const feature = ({ articles: 'article', events: 'event', trainings: 'training', technicopro: 'technicopro' } as any)[path.split('/')[1]];
@@ -208,13 +209,8 @@ test('direct create and reply calls preserve independent create, can_post, locki
   }
 }));
 
-test('categories, shared containers, moderation, permission changes and administrative writes require active superuser', async () => client(async (h) => {
+test('moderation, permission changes and administrative writes still require active superuser', async () => client(async (h) => {
   const actions = [
-    ...['Article', 'Event', 'Training', 'TechnicoPro'].flatMap((entity) => [
-      [`create${entity}Category`, { name: 'Category' }], [`update${entity}Category`, { id: 'record', name: 'Category' }], [`delete${entity}Category`, 'record'],
-    ]),
-    ['createForum', { name: 'Forum' }], ['updateForum', { forum_id: 'forum' }], ['deleteForum', 'forum'],
-    ['updateFolder', { id: 'folder', body: { name: 'Folder' } }],
     ['updateUser', { id: 'owner', body: { first_name: 'Changed', is_superuser: true } }], ['deleteUser', 'owner'],
     ['softDeleteUser', 'owner'], ['restoreUser', 'owner'], ['validateUser', 'owner'],
     ['createUserRole', { name: 'Role' }], ['updateUserRole', { id: 'role', name: 'Role' }], ['deleteUserRole', { id: 'role' }],
@@ -251,6 +247,84 @@ test('delegated account creation strips direct and indirect privilege assignment
   const photo = new File(['image'], 'photo.png');
   assert.equal((await h.call('uploadUserPhoto', { userId: 'other', photo })).error?.status, 403); assert.equal(h.writes.length, 0);
   assert.ok('data' in await h.call('uploadUserPhoto', { userId: 'owner', photo }));
+}));
+
+const moduleActor = (view: boolean, create: boolean, edit: boolean, remove: boolean, extra = {}) => user(undefined, {
+  permissions: PERMISSION_FEATURES.map(feature => ({ feature, can_view: view, can_create: create, can_edit: edit, can_delete: remove })), ...extra,
+});
+const managementMatrix = [
+  ['A', moduleActor(true,false,false,false), false,false,false],
+  ['B', moduleActor(true,true,false,false), true,false,false],
+  ['C', moduleActor(true,false,true,false), false,true,false],
+  ['D', moduleActor(true,false,false,true), false,false,true],
+  ['E', moduleActor(true,true,true,true), true,true,true],
+  ['F', moduleActor(false,true,true,true), false,false,false],
+  ['G', moduleActor(false,false,false,false,{is_superuser:true}), true,true,true],
+  ['H-inactive', moduleActor(true,true,true,true,{status:'suspended'}), false,false,false],
+  ['H-deleted', moduleActor(true,true,true,true,{is_deleted:true}), false,false,false],
+] as const;
+
+test('all 12 category RTK writes enforce independent module CRUD, View and account eligibility (A-H)', async () => client(async h => {
+  for (const entity of ['Article','Event','Training','TechnicoPro']) for (const [scenario,actor,create,edit,remove] of managementMatrix) {
+    for (const [operation,args,allowed] of [
+      ['create',{name:'Disposable category'},create], ['update',{id:'record',name:'Renamed category'},edit], ['delete','record',remove],
+    ] as const) {
+      const endpoint=`${operation}${entity}Category`;h.profile=actor;h.signIn();
+      assert.equal('data' in await h.call(endpoint,args),allowed,`${endpoint}/${scenario}`);
+      assert.equal(h.writes.length,allowed?1:0,`${endpoint}/${scenario}`);
+      if(allowed){ h.writeStatus=403; assert.equal((await h.call(endpoint,args)).error?.status,403);h.writeStatus=200; }
+    }
+  }
+}));
+
+test('category feature mapping uses only its own final permissions, never neighboring module or raw override grants',async()=>client(async h=>{
+  for(const [entity,feature] of [['Article','article'],['Event','event'],['Training','training'],['TechnicoPro','technicopro']]){
+    for(const operation of ['create','update','delete']){
+      const action=operation==='update'?'edit':operation;
+      const args=operation==='create'?{name:'Test'}:operation==='update'?{id:'record',name:'Test'}:'record';
+      h.profile=moduleActor(true,true,true,true,{permissions:[{feature,can_view:true,[`can_${action}`]:true}]});h.signIn();
+      assert.ok('data' in await h.call(`${operation}${entity}Category`,args));
+      h.profile=moduleActor(true,true,true,true,{permissions:[{feature,can_view:true,[`can_${action}`]:false}],user_permissions:[{feature,[`can_${action}`]:true}],role_permissions:[{feature,[`can_${action}`]:true}]});h.signIn();
+      assert.equal((await h.call(`${operation}${entity}Category`,args)).error?.status,403);assert.equal(h.writes.length,0);
+    }
+  }
+}));
+
+test('forum container and folder metadata writes enforce A-H without granting topic ownership or cascade rights', async () => client(async h => {
+  for(const [scenario,actor,create,edit,remove] of managementMatrix){
+    h.profile=actor;h.signIn();
+    for(const [endpoint,args,allowed] of [
+      ['createForum',{name:'Disposable forum'},create], ['updateForum',{forum_id:'forum',name:'Renamed'},edit], ['deleteForum','forum',remove],
+      ['updateFolder',{id:'folder',body:{name:'Renamed'}},edit], ['updateFolder',{id:'nested',body:{color_code:'#123456'}},edit],
+    ] as const){
+      assert.equal('data' in await h.call(endpoint,args),allowed,`${endpoint}/${scenario}`);
+      assert.equal(h.writes.length,allowed?1:0,`${endpoint}/${scenario}`);
+      if(allowed){h.writeStatus=403;assert.equal((await h.call(endpoint,args)).error?.status,403);h.writeStatus=200;}
+    }
+  }
+  h.profile=moduleActor(true,true,true,true);h.signIn();h.forumTopics=1;
+  assert.equal((await h.call('deleteForum','forum')).error?.status,403);assert.equal(h.writes.length,0);
+  h.forumTopics=0;h.forumPosts=1;
+  assert.equal((await h.call('deleteForum','forum')).error?.status,403);h.forumPosts=0;h.forumWritable=false;
+  assert.equal((await h.call('updateForum',{forum_id:'forum',name:'Denied'})).error?.status,403);h.forumWritable=true;
+  assert.equal((await h.call('updateForum',{forum_id:'missing',name:'Denied'})).error?.status,403);
+  assert.equal((await h.call('updateFolder',{id:'hidden',body:{name:'Denied'}})).error?.status,403);
+  assert.equal((await h.call('updateFolder',{id:'folder',body:{name:'Denied',can_upload:true}})).error?.status,403);
+  h.canUpload=false;
+  assert.ok('data' in await h.call('updateFolder',{id:'folder',body:{name:'Metadata edit'}}));
+  assert.equal((await h.call('createFolder',{name:'Denied child',parent_id:'folder'})).error?.status,403);
+  assert.equal((await h.call('deleteFolder','folder')).error?.status,403);
+  for(const target of [{id:'forum',topic_count:1,post_count:0},{id:'forum'},{id:'forum',author:{id:'other'},topic_count:0,post_count:0}]) assert.equal(canManageForum(h.profile,target,'delete'),false);
+}));
+
+test('forum container rich-text uploads use the container action, not topic posting permission',async()=>client(async h=>{
+  const formData=new FormData();formData.append('file',new File(['image'],'fixture.png'));
+  h.profile=moduleActor(true,true,false,false);h.canPost=false;h.signIn();
+  assert.ok('data' in await h.call('uploadFile',{formData,authorization:{feature:'forum',resourceKind:'forum'}}));
+  assert.equal((await h.call('uploadFile',{formData,authorization:{feature:'forum',forumId:'forum'}})).error?.status,403);
+  h.profile=moduleActor(true,false,true,false);h.signIn();
+  assert.ok('data' in await h.call('uploadFile',{formData,authorization:{feature:'forum',resourceKind:'forum',resourceId:'forum'}}));
+  assert.equal((await h.call('uploadFile',{formData,authorization:{feature:'forum',resourceKind:'forum'}})).error?.status,403);
 }));
 
 test('document uploads honor folder capability and shared file uploads revalidate editor action and ownership', async () => client(async (h) => {
@@ -351,13 +425,13 @@ test('folder DELETE denies ordinary grants and forged superuser state, preservin
   assert.equal((await h.call('deleteDocument', { id: 'record', folderId: 'folder' })).error?.status, 403);
 }));
 
-test('document folder controls and target handler use the same superuser-only rule', () => {
+test('document folder deletion controls and target handler retain the cascade safeguard', () => {
   const page = source('src/pages/DocumentLibrary.tsx');
   const folders = [{id: 'folder', can_upload: true, document_count: 3}];
   for (const actor of [user('delete'), user('delete', {role: 'admin'}), user(undefined, {is_superuser: true}), user('delete', {is_superuser: true, is_deleted: true})]) {
     const expected = canAccessAdminPanel(actor);
     const context = {user: actor, isSuperuser: expected, allFolders: folders, findFolderInTree: (rows: any[], id: string) => rows.find(row => row.id === id),
-      canDeleteFolder, files: [{id: 'record', uploaded_by: {id: 'owner'}}], canModify: (feature: any, target: any, action: any) => canModifyResource(actor, feature, target, action)};
+      canDeleteFolder, canEditFolder, files: [{id: 'record', uploaded_by: {id: 'owner'}}], canModify: (feature: any, target: any, action: any) => canModifyResource(actor, feature, target, action)};
     assert.equal(evaluate(initializer(page, 'canDeleteFolders'), context), expected);
     const canChange = evaluate(initializer(page, 'canChangeTarget'), context);
     assert.equal(canChange({id: 'folder', type: 'folder'}, 'delete'), expected);

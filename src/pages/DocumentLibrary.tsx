@@ -24,7 +24,7 @@ import FeedbackToast, {
   type FeedbackToastState,
 } from "../components/ui/FeedbackToast";
 import { useI18n } from "../i18n";
-import { canDeleteFolder } from "../redux/features/auth/resourceAuthorization";
+import { canDeleteFolder, canEditFolder } from "../redux/features/auth/resourceAuthorization";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import {
   useGetDocumentFoldersQuery,
@@ -301,7 +301,7 @@ export default function DocumentLibrary() {
   const { user, hasPermission, canModify, canCreateIn, canAccessAdminPanel: isSuperuser } = usePermissions();
   const canViewDocument = hasPermission("document", "view");
   const canCreateDocument = hasPermission("document", "create");
-  const canEditDocument = isSuperuser;
+  const canEditDocument = canViewDocument && hasPermission("document", "edit");
   const canDeleteFolders = isSuperuser;
   const navigate = useNavigate();
   const { folderId, fileId } = useParams<{
@@ -410,7 +410,7 @@ export default function DocumentLibrary() {
   const canUploadHere = Boolean(currentFolder.id && canCreateIn("document", folderContent?.folder.id === currentFolder.id && folderContent.folder.can_upload));
   const canCreateFolderHere = canCreateDocument && (!currentFolder.id || canUploadHere);
   const canChangeTarget = (target: { id: string; type: "folder" | "file" } | null, action: "edit" | "delete") => Boolean(target && (target.type === "folder"
-    ? action === "delete" ? canDeleteFolder(user, allFolders && findFolderInTree(allFolders, target.id)) : isSuperuser
+    ? action === "delete" ? canDeleteFolder(user, allFolders && findFolderInTree(allFolders, target.id)) : canEditFolder(user, allFolders && findFolderInTree(allFolders, target.id))
     : canModify("document", files.find((file) => file.id === target.id), action)));
   const selectedPreviewFile = files.find((file) => file.id === fileId) || null;
   const previewSourceUrl = selectedPreviewFile ? getDocumentPreviewUrl(selectedPreviewFile) : null;

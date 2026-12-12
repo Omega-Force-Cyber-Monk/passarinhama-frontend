@@ -95,7 +95,7 @@ export default function Trainings() {
   const canCreateTraining = hasPermission("training", "create");
   const canEditTraining = hasPermission("training", "edit");
   const canDeleteTraining = hasPermission("training", "delete");
-  const canManageCategories = isSuperuser;
+  const canManageCategories = canViewTraining && (canCreateTraining || canEditTraining || canDeleteTraining);
   const canViewLifecycleContent =
     canCreateTraining || canEditTraining || canDeleteTraining || isSuperuser;
 
@@ -245,19 +245,19 @@ export default function Trainings() {
   };
 
   const handleCreateCategory = async (values: CategoryValues) => {
-    if (!isSuperuser) return;
+    if (!canViewTraining || !canCreateTraining) throw new Error(translate("apiErrors.forbidden"));
     await createCategory({ name: values.name, description: values.description }).unwrap();
     toast.success(translate("trainingsPage.success"));
   };
 
   const handleUpdateCategory = async (id: string, values: CategoryValues) => {
-    if (!isSuperuser) return;
+    if (!canViewTraining || !canEditTraining) throw new Error(translate("apiErrors.forbidden"));
     await updateCategory({ id, name: values.name, description: values.description }).unwrap();
     toast.success(translate("trainingsPage.success"));
   };
 
   const handleDeleteCategory = async (id: string) => {
-    if (!isSuperuser) return;
+    if (!canViewTraining || !canDeleteTraining) throw new Error(translate("apiErrors.forbidden"));
     await deleteCategory(id).unwrap();
     if (categoryId === id) navigate("/trainings");
     toast.success(translate("trainingsPage.success"));
@@ -492,9 +492,9 @@ export default function Trainings() {
         isLoading={isLoadingCategories}
         error={categoriesError}
         onRetry={() => { void refetchCategories(); }}
-        canCreate={canManageCategories}
-        canEdit={canManageCategories}
-        canDelete={canManageCategories}
+        canCreate={canViewTraining && canCreateTraining}
+        canEdit={canViewTraining && canEditTraining}
+        canDelete={canViewTraining && canDeleteTraining}
         onCreate={handleCreateCategory}
         onUpdate={handleUpdateCategory}
         onDelete={handleDeleteCategory}

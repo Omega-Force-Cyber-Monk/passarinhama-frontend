@@ -179,13 +179,13 @@ export default function Articles() {
   const { localeCode, translate } = useI18n();
   const toast = useAppToast();
   const { user } = useSelector((state: RootState) => state.auth);
-  const { hasPermission, canAccessAdminPanel: isSuperuser } = usePermissions();
+  const { hasPermission } = usePermissions();
   const canModify = useArticleAuthorization();
   const canCreateArticle = hasPermission("article", "create");
   const canEditArticle = hasPermission("article", "edit");
   const canDeleteArticle = hasPermission("article", "delete");
   const canViewArticle = hasPermission("article", "view");
-  const canManageCategories = isSuperuser;
+  const canManageCategories = canViewArticle && (canCreateArticle || canEditArticle || canDeleteArticle);
   const canManageArticleContent =
     canCreateArticle || canEditArticle || canDeleteArticle;
   const defaultArticleAuthor = user?.firstName
@@ -361,7 +361,7 @@ export default function Articles() {
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
 
-    if ((editingArticle && (isFetchingDetail || isDetailError || articleDetail?.id !== editingArticle.id || !canModify(articleDetail, "edit"))) || (!editingArticle && !canCreateArticle)) {
+    if ((editingArticle && (isDetailError || articleDetail?.id !== editingArticle.id || !canModify(articleDetail, "edit"))) || (!editingArticle && !canCreateArticle)) {
       return;
     }
 
@@ -456,21 +456,21 @@ export default function Articles() {
   };
 
   const handleCreateCategory = async (values: CategoryValues) => {
-    if (!isSuperuser) return;
+    if (!canViewArticle || !canCreateArticle) throw new Error(translate("apiErrors.forbidden"));
     await createCategory({ name: values.name, description: values.description }).unwrap();
     setShowSuccess(true);
     setTimeout(() => setShowSuccess(false), 3000);
   };
 
   const handleUpdateCategory = async (id: string, values: CategoryValues) => {
-    if (!isSuperuser) return;
+    if (!canViewArticle || !canEditArticle) throw new Error(translate("apiErrors.forbidden"));
     await updateCategory({ id, name: values.name, description: values.description }).unwrap();
     setShowSuccess(true);
     setTimeout(() => setShowSuccess(false), 3000);
   };
 
   const handleDeleteCategory = async (id: string) => {
-    if (!isSuperuser) return;
+    if (!canViewArticle || !canDeleteArticle) throw new Error(translate("apiErrors.forbidden"));
     await deleteCategory(id).unwrap();
     setShowSuccess(true);
     setTimeout(() => setShowSuccess(false), 3000);
@@ -670,7 +670,7 @@ export default function Articles() {
         }
         layout="sectioned"
         className="article-forum-modal"
-        footer={!isFetchingDetail ? (<ModalSubmitButton formId="article-editor-form"
+        footer={(!isFetchingDetail || articleDetail?.id === editingArticle?.id) ? (<ModalSubmitButton formId="article-editor-form"
           disabled={isCreating || isUpdating}
           className="w-full py-3 bg-slate-900 text-white rounded-xl font-bold text-sm hover:bg-slate-800 transition-all shadow-xl uppercase tracking-widest disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
         >
@@ -690,7 +690,7 @@ export default function Articles() {
         </ModalSubmitButton>) : undefined}
       >
         {hasDraftConflict && <p role="status">{translate('common.draftConflict')}</p>}
-        {isFetchingDetail ? (
+        {isFetchingDetail && articleDetail?.id !== editingArticle?.id ? (
           <ArticleModalSkeleton />
         ) : (
           <form id="article-editor-form"
@@ -903,9 +903,9 @@ export default function Articles() {
         isLoading={isLoadingCategories}
         error={categoriesError}
         onRetry={() => { void refetchCategories(); }}
-        canCreate={canManageCategories}
-        canEdit={canManageCategories}
-        canDelete={canManageCategories}
+        canCreate={canViewArticle && canCreateArticle}
+        canEdit={canViewArticle && canEditArticle}
+        canDelete={canViewArticle && canDeleteArticle}
         onCreate={handleCreateCategory}
         onUpdate={handleUpdateCategory}
         onDelete={handleDeleteCategory}

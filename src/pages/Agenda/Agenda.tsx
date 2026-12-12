@@ -220,9 +220,12 @@ const enhanceEventDescription = (content?: string | null) => {
 export default function Agenda() {
   const { dateLocale, translate } = useI18n();
   const toast = useAppToast();
-  const { hasPermission, canModify, canAccessAdminPanel: isSuperuser } = usePermissions();
+  const { hasPermission, canModify } = usePermissions();
   const canViewEvent = hasPermission("event", "view");
   const canCreateEvent = hasPermission("event", "create");
+  const canEditEvent = hasPermission("event", "edit");
+  const canDeleteEvent = hasPermission("event", "delete");
+  const canManageCategories = canViewEvent && (canCreateEvent || canEditEvent || canDeleteEvent);
   const navigate = useNavigate();
   const { agendaId } = useParams<{ agendaId?: string }>();
 
@@ -870,19 +873,19 @@ export default function Agenda() {
   };
 
   const handleCreateCategory = async (values: CategoryValues) => {
-    if (!isSuperuser) return;
+    if (!canViewEvent || !canCreateEvent) throw new Error(translate("apiErrors.forbidden"));
     await createEventCategory(values).unwrap();
     notifySuccess();
   };
 
   const handleUpdateCategory = async (id: string, values: CategoryValues) => {
-    if (!isSuperuser) return;
+    if (!canViewEvent || !canEditEvent) throw new Error(translate("apiErrors.forbidden"));
     await updateEventCategory({ id, ...values }).unwrap();
     notifySuccess();
   };
 
   const handleDeleteCategory = async (id: string) => {
-    if (!isSuperuser) return;
+    if (!canViewEvent || !canDeleteEvent) throw new Error(translate("apiErrors.forbidden"));
     await deleteEventCategory(id).unwrap();
     if (formData.event_category_id === id) {
       setFormData((current) => ({ ...current, event_category_id: eventCategories.find((category) => category.id !== id)?.id || "" }));
@@ -906,8 +909,8 @@ export default function Agenda() {
           </p> */}
         </div>
         <div className="agenda-page-actions">
-          {isSuperuser && <button
-            onClick={() => { if (isSuperuser) setIsCategoryModalOpen(true); }}
+          {canManageCategories && <button
+            onClick={() => { if (canManageCategories) setIsCategoryModalOpen(true); }}
             className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-6 py-2 text-sm font-bold text-slate-900 shadow-sm transition-all hover:bg-slate-50 cursor-pointer"
           >
             <Grid className="w-4 h-4 text-primary" />
@@ -1756,15 +1759,15 @@ export default function Agenda() {
         )}
       </Modal>
       <CategoryManagerDialog
-        isOpen={isCategoryModalOpen && isSuperuser}
+        isOpen={isCategoryModalOpen && canManageCategories}
         onClose={() => setIsCategoryModalOpen(false)}
         categories={eventCategories}
         isLoading={isLoadingCategories}
         error={categoriesError}
         onRetry={() => { void refetchCategories(); }}
-        canCreate={isSuperuser}
-        canEdit={isSuperuser}
-        canDelete={isSuperuser}
+        canCreate={canViewEvent && canCreateEvent}
+        canEdit={canViewEvent && canEditEvent}
+        canDelete={canViewEvent && canDeleteEvent}
         supportsColor
         onCreate={handleCreateCategory}
         onUpdate={handleUpdateCategory}

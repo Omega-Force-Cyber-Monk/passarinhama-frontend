@@ -1,0 +1,144 @@
+﻿{
+    "retrieved_date":  "2026-12-12",
+    "purpose":  "Read-only public contract evidence; not backend authorization verification",
+    "sources":  [
+                    {
+                        "url":  "https://api.archicopro.cloud/documents/openapi.json",
+                        "http_status":  200,
+                        "server_base":  "/documents",
+                        "path":  "/documents/folders/{folder_id}",
+                        "operation":  {
+                                          "tags":  [
+                                                       "Documents"
+                                                   ],
+                                          "summary":  "Delete Folder",
+                                          "operationId":  "delete_folder_documents_folders__folder_id__delete",
+                                          "security":  [
+                                                           {
+                                                               "OAuth2PasswordBearer":  [
+
+                                                                                        ]
+                                                           }
+                                                       ],
+                                          "parameters":  [
+                                                             {
+                                                                 "name":  "folder_id",
+                                                                 "in":  "path",
+                                                                 "required":  true,
+                                                                 "schema":  {
+                                                                                "type":  "string",
+                                                                                "format":  "uuid",
+                                                                                "title":  "Folder Id"
+                                                                            }
+                                                             },
+                                                             {
+                                                                 "name":  "refresh-token",
+                                                                 "in":  "header",
+                                                                 "required":  false,
+                                                                 "schema":  {
+                                                                                "anyOf":  [
+                                                                                              {
+                                                                                                  "type":  "string"
+                                                                                              },
+                                                                                              {
+                                                                                                  "type":  "null"
+                                                                                              }
+                                                                                          ],
+                                                                                "title":  "Refresh-Token"
+                                                                            }
+                                                             }
+                                                         ],
+                                          "responses":  {
+                                                            "204":  {
+                                                                        "description":  "Successful Response"
+                                                                    },
+                                                            "422":  {
+                                                                        "description":  "Validation Error",
+                                                                        "content":  {
+                                                                                        "application/json":  {
+                                                                                                                 "schema":  {
+                                                                                                                                "$ref":  "#/components/schemas/HTTPValidationError"
+                                                                                                                            }
+                                                                                                             }
+                                                                                    }
+                                                                    }
+                                                        }
+                                      },
+                        "folder_list_response_schema":  {
+
+                                                        },
+                        "folder_contents_response_schema":  {
+
+                                                            }
+                    },
+                    {
+                        "url":  "https://api.archicopro.cloud/forums/openapi.json",
+                        "http_status":  200,
+                        "server_base":  "/forums",
+                        "path":  "/forums/{forum_id}",
+                        "operation":  {
+                                          "tags":  [
+                                                       "Forums"
+                                                   ],
+                                          "summary":  "Delete Forum",
+                                          "operationId":  "delete_forum_forums__forum_id__delete",
+                                          "security":  [
+                                                           {
+                                                               "OAuth2PasswordBearer":  [
+
+                                                                                        ]
+                                                           }
+                                                       ],
+                                          "parameters":  [
+                                                             {
+                                                                 "name":  "forum_id",
+                                                                 "in":  "path",
+                                                                 "required":  true,
+                                                                 "schema":  {
+                                                                                "type":  "string",
+                                                                                "format":  "uuid",
+                                                                                "title":  "Forum Id"
+                                                                            }
+                                                             },
+                                                             {
+                                                                 "name":  "refresh-token",
+                                                                 "in":  "header",
+                                                                 "required":  false,
+                                                                 "schema":  {
+                                                                                "anyOf":  [
+                                                                                              {
+                                                                                                  "type":  "string"
+                                                                                              },
+                                                                                              {
+                                                                                                  "type":  "null"
+                                                                                              }
+                                                                                          ],
+                                                                                "title":  "Refresh-Token"
+                                                                            }
+                                                             }
+                                                         ],
+                                          "responses":  {
+                                                            "204":  {
+                                                                        "description":  "Successful Response"
+                                                                    },
+                                                            "422":  {
+                                                                        "description":  "Validation Error",
+                                                                        "content":  {
+                                                                                        "application/json":  {
+                                                                                                                 "schema":  {
+                                                                                                                                "$ref":  "#/components/schemas/HTTPValidationError"
+                                                                                                                            }
+                                                                                                             }
+                                                                                    }
+                                                                    }
+                                                        }
+                                      },
+                        "forum_list_response_schema":  {
+
+                                                       },
+                        "forum_detail_response_schema":  {
+
+                                                         }
+                    }
+                ]
+}

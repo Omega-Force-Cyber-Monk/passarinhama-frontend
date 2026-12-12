@@ -8,6 +8,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { SEARCH_PERMISSION_FEATURES, getSearchResultPath, visibleSearchResults, searchResultsPath } from '../src/utils/search.ts';
 import { redactLogLine } from '../src/utils/systemLogs.ts';
 import { authorizeRequest } from '../src/redux/features/api/mutationAuthorization.ts';
+import { createRequire } from 'module';
+
+const require = createRequire(import.meta.url);
+
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const parse = path => ts.createSourceFile(path, read(path), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const en = JSON.parse(read('src/i18n/locales/en.json'));

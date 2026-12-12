@@ -1,7 +1,7 @@
 import type { FetchArgs, FetchBaseQueryError } from '@reduxjs/toolkit/query';
 import type { UserProfile } from '../auth/authTypes';
 import { hasPermission, isActiveSuperuser, isActiveUser, PERMISSION_ACTIONS, PERMISSION_FEATURES, type PermissionFeature } from '../auth/permissionUtils';
-import { canCreateInResource, canModifyResource, canReplyToTopic, ORDINARY_ACCOUNT_FIELDS } from '../auth/resourceAuthorization';
+import { canCreateInResource, canModifyResource, canReplyToTopic, canEditFolder, canManageForum, findFolder, ORDINARY_ACCOUNT_FIELDS } from '../auth/resourceAuthorization';
 
 // Locators only: never accept an owner or a permission decision from mutation args.
 export interface AuthorizationContext {
@@ -10,6 +10,7 @@ export interface AuthorizationContext {
   folderId?: string;
   feature?: PermissionFeature;
   resourceId?: string;
+  resourceKind?: 'forum';
 }
 export type AuthorizedFetchArgs = FetchArgs & { clientAuthorization?: AuthorizationContext };
 type Result = { data?: any; error?: FetchBaseQueryError };
@@ -18,11 +19,7 @@ type Read = (url: string) => Promise<Result>;
 export const forbidden = (): FetchBaseQueryError => ({ status: 403, data: { detail: 'You do not have permission to perform this action.' } });
 
 const administrative = new Set([
-  'createForum', 'updateForum', 'deleteForum', 'updateFolder', 'deleteFolder',
-  'createArticleCategory', 'updateArticleCategory', 'deleteArticleCategory',
-  'createEventCategory', 'updateEventCategory', 'deleteEventCategory',
-  'createTrainingCategory', 'updateTrainingCategory', 'deleteTrainingCategory',
-  'createTechnicoProCategory', 'updateTechnicoProCategory', 'deleteTechnicoProCategory',
+  'deleteFolder',
   'setArticlePermission', 'setForumPermission', 'setTrainingPermission', 'setTechnicoProPermission', 'updateFolderPermissionsBulk',
   'createUserRole', 'updateUserRole', 'deleteUserRole', 'createUserPermission', 'updateUserPermission',
   'createMemberPermission', 'updateMemberPermission', 'updateUser', 'deleteUser', 'softDeleteUser', 'restoreUser', 'validateUser',
@@ -116,6 +113,33 @@ export async function authorizeRequest(
   }
   if (administrative.has(endpoint) || sensitiveReads.has(endpoint)) {
     return isActiveSuperuser(user) ? { request: args } : { error: forbidden() };
+  }
+  const categoryWrite = /^(create|update|delete)(Article|Event|Training|TechnicoPro)Category$/.exec(endpoint);
+  if (categoryWrite) {
+    const feature = ({ Article: 'article', Event: 'event', Training: 'training', TechnicoPro: 'technicopro' } as const)[categoryWrite[2] as 'Article' | 'Event' | 'Training' | 'TechnicoPro'];
+    const action = categoryWrite[1] === 'update' ? 'edit' : categoryWrite[1] as 'create' | 'delete';
+    return hasPermission(user, feature, 'view') && hasPermission(user, feature, action) ? { request: args } : { error: forbidden() };
+  }
+  if (endpoint === 'createForum') {
+    return hasPermission(user, 'forum', 'view') && hasPermission(user, 'forum', 'create') ? { request: args } : { error: forbidden() };
+  }
+  if (endpoint === 'updateForum' || endpoint === 'deleteForum') {
+    const action = endpoint === 'updateForum' ? 'edit' : 'delete';
+    if (!hasPermission(user, 'forum', 'view') || !hasPermission(user, 'forum', action)) return { error: forbidden() };
+    if (isActiveSuperuser(user)) return { request: args };
+    const target = await findInPages(read, '/forums/forums', path.split('/')[3]);
+    if (target.error) return { error: target.error };
+    return canManageForum(user, target.data, action) ? { request: args } : { error: forbidden() };
+  }
+  if (endpoint === 'updateFolder') {
+    if (!hasPermission(user, 'document', 'view') || !hasPermission(user, 'document', 'edit')) return { error: forbidden() };
+    if (isActiveSuperuser(user)) return { request: args };
+    if (!args.body || Object.keys(args.body).some(key => !['name', 'color_code'].includes(key))) return { error: forbidden() };
+    const folders = await read('/documents/documents/folders');
+    if (folders.error) return { error: folders.error };
+    const rows = Array.isArray(folders.data) ? folders.data : folders.data?.folders;
+    const target = Array.isArray(rows) ? findFolder(rows, path.split('/')[4]) : undefined;
+    return canEditFolder(user, target) ? { request: args } : { error: forbidden() };
   }
   if (endpoint === 'getEventRegistrations') {
     if (isActiveSuperuser(user)) return { request: args };
@@ -213,6 +237,13 @@ export async function authorizeRequest(
     // Shared uploader needs the editor's feature/target locator. File ownership is not inferred from URLs.
     const feature = context.feature;
     if (!feature || !['article', 'event', 'training', 'technicopro', 'forum'].includes(feature)) return { error: forbidden() };
+    if (feature === 'forum' && context.resourceKind === 'forum') {
+      if (!hasPermission(user, 'forum', 'view')) return { error: forbidden() };
+      if (!context.resourceId) return hasPermission(user, 'forum', 'create') ? { request: args } : { error: forbidden() };
+      const forum = await findInPages(read, '/forums/forums', context.resourceId);
+      if (forum.error) return { error: forum.error };
+      return canManageForum(user, forum.data, 'edit') ? { request: args } : { error: forbidden() };
+    }
     if (!context.resourceId) {
       if (!hasPermission(user, feature, 'create')) return { error: forbidden() };
       if (feature === 'forum' && !isActiveSuperuser(user)) {

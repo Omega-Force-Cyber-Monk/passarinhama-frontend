@@ -203,8 +203,8 @@ const buildFormData = (
     status: isMemberStatus(member.status || "")
       ? (member.status as MemberStatus)
       : "active",
-    is_payment_validated: member.is_payment_validated,
-    is_superuser: member.is_superuser,
+    is_payment_validated: member.is_payment_validated === true,
+    is_superuser: member.is_superuser === true,
     avatar: null,
   };
 };
@@ -364,12 +364,12 @@ export default function MemberDirectory() {
         const body: UpdateUserRequest = {
           first_name: trimOrUndefined(formData.first_name),
           last_name: trimOrUndefined(formData.last_name),
-          phone: trimOrUndefined(formData.phone),
-          mobile: trimOrUndefined(formData.mobile),
-          city: trimOrUndefined(formData.city),
-          society: trimOrUndefined(formData.society),
-          department: trimOrUndefined(formData.department),
-          address: trimOrUndefined(formData.address),
+          phone: formData.phone.trim(),
+          mobile: formData.mobile.trim(),
+          city: formData.city.trim(),
+          society: formData.society.trim(),
+          department: formData.department.trim(),
+          address: formData.address.trim(),
           role_id: formData.role_id || undefined,
           status: formData.status,
           payment_validated: formData.is_payment_validated,
@@ -985,10 +985,10 @@ export default function MemberDirectory() {
                       type="checkbox"
                       checked={formData.is_payment_validated}
                       onChange={(e) =>
-                        setFormData({
-                          ...formData,
+                        setFormData((current) => ({
+                          ...current,
                           is_payment_validated: e.target.checked,
-                        })
+                        }))
                       }
                       className="w-4 h-4 accent-slate-900"
                     />
@@ -999,10 +999,10 @@ export default function MemberDirectory() {
                       type="checkbox"
                       checked={formData.is_superuser}
                       onChange={(e) =>
-                        setFormData({
-                          ...formData,
+                        setFormData((current) => ({
+                          ...current,
                           is_superuser: e.target.checked,
-                        })
+                        }))
                       }
                       className="w-4 h-4 accent-slate-900"
                     />

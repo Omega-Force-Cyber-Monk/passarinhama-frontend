@@ -4,6 +4,8 @@ Implemented 4 November 2026 against the [pre-change audit](user-permissions-audi
 
 Updated 14 November 2026: the [current RBAC guide](../RBAC_GUIDE.md) and [targeted fixes summary](authorization-fixes-2026-11-14.md) describe the final policy. Validation results in the original implementation section below are historical.
 
+Updated 12 December 2026: the [module CRUD audit](module-category-forum-folder-crud-authorization-audit.md) supersedes the historical Superuser-only category, forum-container and folder-rename rules below. Folder cascade deletion and administrative permission assignment remain protected. Authorization still uses only the final server `permissions` field; older references below to merging inherited/direct rows are historical.
+
 ## Implemented behavior
 
 - Protected operations require authentication, a resolved matching current identity, active status and `is_deleted === false`. Inactive/deleted superusers are denied.

@@ -8,6 +8,21 @@ type Resource = Record<string, any> | null | undefined;
 export const canDeleteFolder = (user: UserProfile | null | undefined, folder: Resource): boolean =>
   Boolean(folder?.id && isActiveSuperuser(user));
 
+// Folder names/colors are shared metadata. Upload capability is a separate
+// permission; the caller must resolve the folder from the accessible tree.
+export const canEditFolder = (user: UserProfile | null | undefined, folder: Resource): boolean =>
+  Boolean(folder?.id && hasPermission(user, 'document', 'view') && hasPermission(user, 'document', 'edit'));
+
+// Forum containers are shared module resources. Topic/post ownership remains
+// separate. Ordinary deletion is limited to a server-confirmed empty container.
+export const canManageForum = (user: UserProfile | null | undefined, forum: Resource, action: 'edit' | 'delete'): boolean => {
+  if (!forum?.id || !hasPermission(user, 'forum', 'view') || !hasPermission(user, 'forum', action)) return false;
+  if (isActiveSuperuser(user)) return true;
+  if (Object.hasOwn(forum, 'can_write') && forum.can_write !== true) return false;
+  if ((forum.author?.id || forum.author_id) && getResourceOwnerId('forum', forum) !== user?.id) return false;
+  return action === 'edit' || (forum.topic_count === 0 && forum.post_count === 0);
+};
+
 export const findFolder = <T extends { id: string; children?: T[] }>(folders: T[], id: string): T | undefined => {
   for (const folder of folders) {
     if (folder.id === id) return folder;

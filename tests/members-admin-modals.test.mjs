@@ -151,6 +151,54 @@ function inspect(file) { const source = read(file), sf = ts.createSourceFile(fil
     }
   });
 
+  for (const file of files) for (const initial of [false, true]) {
+    test(`${file}: repeated boolean interactions preserve current draft and submit ${!initial}`, async () => {
+      const m = model(file), c = m.c, admin = file.includes('AdminPanel'), calls = [];
+      const member = { id: 'disposable', ...c.formData, is_payment_validated: initial, is_superuser: initial };
+      c[admin ? 'editingItem' : 'editingMember'] = member;
+      c.formData = { ...member, avatar: null };
+      if (admin) c.editorDraft.current = { key: 'members:disposable', baseline: { ...member } };
+      const controls = () => all(m.render(admin ? 1 : 0), 'input').filter(n => n.props.type === 'checkbox');
+      const change = (index, checked) => controls()[index].props.onChange({ target: { checked } });
+      change(0, !initial); assert.equal(c.formData.is_payment_validated, !initial);
+      change(1, !initial); assert.equal(c.formData.is_superuser, !initial);
+      change(0, initial); change(0, !initial);
+      assert.deepEqual(controls().map(n => n.props.checked), [!initial, !initial]);
+      assert.equal(typeof c.formData.is_payment_validated, 'boolean');
+      assert.equal(typeof c.formData.is_superuser, 'boolean');
+      c.updateUser = args => ({ unwrap: async () => calls.push(args) });
+      await c.handleSubmit({ preventDefault() {} });
+      assert.equal(calls.length, 1); assert.equal(calls[0].id, 'disposable');
+      assert.equal(calls[0].body.is_payment_validated, !initial);
+      assert.equal(calls[0].body.is_superuser, !initial);
+    });
+  }
+
+  test('Directory optional fields serialize cleared values; Admin edit email cannot promise an unsupported update', async () => {
+    const directory = model(files[0]), c = directory.c;
+    c.editingMember = { id: 'disposable' };
+    for (const key of ['phone', 'mobile', 'city', 'society', 'department', 'address']) c.formData[key] = '  ';
+    let body; c.updateUser = args => ({ unwrap: async () => { body = args.body; } });
+    await c.handleSubmit({ preventDefault() {} });
+    for (const key of ['phone', 'mobile', 'city', 'society', 'department', 'address']) assert.equal(body[key], '');
+    const admin = model(files[1]); admin.c.editingItem = { id: 'disposable' };
+    assert.equal(all(admin.render(1), 'FormField').find(n => n.props.type === 'email').props.disabled, true);
+    admin.c.editingItem = null;
+    assert.equal(all(admin.render(1), 'FormField').find(n => n.props.type === 'email').props.disabled, false);
+  });
+
+  test('both pages keep boolean drafts and open modals after rejected saves', async () => {
+    for (const file of files) {
+      const m = model(file), c = m.c, admin = file.includes('AdminPanel');
+      c[admin ? 'editingItem' : 'editingMember'] = { id: 'disposable', is_payment_validated: true, is_superuser: true };
+      c.formData.is_payment_validated = false; c.formData.is_superuser = false;
+      c.updateUser = () => ({ unwrap: async () => { throw new Error('Fixture rejection'); } });
+      await c.handleSubmit({ preventDefault() {} });
+      assert.equal(c.isModalOpen, true);
+      assert.equal(c.formData.is_payment_validated, false); assert.equal(c.formData.is_superuser, false);
+    }
+  });
+
   test('Admin submits all six entities through their original request mappings and guards', async () => {
     for (const tab of ['members', 'forums', 'articles', 'technicopro', 'events', 'trainings']) for (const editing of [false, true]) {
       const m = model(files[1]), c = m.c, calls = [], selected = new File(['file'], 'file.pdf');

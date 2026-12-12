@@ -915,7 +915,8 @@ export default function AdminPanel() {
   const isCurrentDetailError = activeTab === 'members' ? isErrorMember
     : activeTab === 'forums' ? isErrorForum : activeTab === 'articles' ? isErrorArticle
     : activeTab === 'technicopro' ? isErrorTechnicoPro : activeTab === 'events' ? isErrorEvent : isErrorTraining;
-  const isEditorDetailReady = viewingItem?.id === editingItem?.id && !isCurrentDetailError;
+  const isEditorDetailReady = viewingItem?.id === editingItem?.id &&
+    (activeTab === 'members' || !isCurrentDetailError);
 
   const isDetailsLoading =
     isDetailsOpen && !isCurrentDetailError &&
@@ -1117,11 +1118,16 @@ export default function AdminPanel() {
     if (isModalOpen && editingItem && isEditorDetailReady) {
       if (activeTab === "forums" && forumDetail?.id === editingItem.id) sync(forumDetail);
       if (activeTab === "members" && memberDetail) {
-        sync({
-          ...memberDetail,
-          role_id: memberDetail.role_id ?? memberDetail.role_details?.id ?? "",
-          is_superuser: memberDetail.is_superuser,
-        });
+        // Initialize once per open/target. Category queries and member refetches
+        // must not replace the editable draft (including a pristine draft).
+        if (editorDraft.current?.key !== `members:${editingItem.id}`) {
+          sync({
+            ...memberDetail,
+            role_id: memberDetail.role_id ?? memberDetail.role_details?.id ?? "",
+            is_payment_validated: memberDetail.is_payment_validated === true,
+            is_superuser: memberDetail.is_superuser === true,
+          });
+        }
       }
       if (activeTab === "articles" && articleDetail) {
         const normalized = { ...articleDetail };
@@ -1732,6 +1738,8 @@ export default function AdminPanel() {
       if (activeTab === "members") {
         if (editingItem && id) {
           // Diffing logic for members
+          const original = editorDraft.current?.key === `members:${id}`
+            ? editorDraft.current.baseline : editingItem;
           const changedData: UpdateUserRequest = {};
           Object.keys(formData).forEach((key) => {
             if (
@@ -1755,18 +1763,18 @@ export default function AdminPanel() {
               ].includes(key)
             )
               return;
-            if (formData[key] !== editingItem[key]) {
+            if (formData[key] !== original[key]) {
               (changedData as any)[key] = formData[key];
             }
           });
 
           if (
-            formData.is_payment_validated !== editingItem.is_payment_validated
+            formData.is_payment_validated !== original.is_payment_validated
           ) {
             changedData.is_payment_validated = formData.is_payment_validated;
           }
 
-          if (formData.is_superuser !== editingItem.is_superuser) {
+          if (formData.is_superuser !== original.is_superuser) {
             changedData.is_superuser = formData.is_superuser;
           }
 
@@ -4042,6 +4050,7 @@ export default function AdminPanel() {
                     type="email"
                     autoComplete="off"
                     value={formData.email || ""}
+                    disabled={Boolean(editingItem)}
                     onChange={(val) => setFormData({ ...formData, email: val })}
                   />
                   {!editingItem && (
@@ -4137,12 +4146,12 @@ export default function AdminPanel() {
                       type="checkbox"
                       id={`${adminFieldId}-is_payment_validated`}
                       className="w-4 h-4 text-primary border-slate-300 rounded focus:ring-primary"
-                      checked={formData.is_payment_validated || false}
+                      checked={formData.is_payment_validated === true}
                       onChange={(e) =>
-                        setFormData({
-                          ...formData,
+                        setFormData((current: any) => ({
+                          ...current,
                           is_payment_validated: e.target.checked,
-                        })
+                        }))
                       }
                     />
                     <label
@@ -4157,12 +4166,12 @@ export default function AdminPanel() {
                       type="checkbox"
                       id={`${adminFieldId}-is_superuser`}
                       className="w-4 h-4 text-primary border-slate-300 rounded focus:ring-primary"
-                      checked={formData.is_superuser || false}
+                      checked={formData.is_superuser === true}
                       onChange={(e) =>
-                        setFormData({
-                          ...formData,
+                        setFormData((current: any) => ({
+                          ...current,
                           is_superuser: e.target.checked,
-                        })
+                        }))
                       }
                     />
                     <label
@@ -6030,6 +6039,7 @@ const FormField = ({
   required = true,
   autoComplete,
   minLength,
+  disabled = false,
 }: {
   label: string;
   value: any;
@@ -6038,6 +6048,7 @@ const FormField = ({
   required?: boolean;
   autoComplete?: string;
   minLength?: number;
+  disabled?: boolean;
 }) => {
   const controlId = React.useId();
   return (
@@ -6051,6 +6062,7 @@ const FormField = ({
         type={type}
         autoComplete={autoComplete}
         minLength={minLength}
+        disabled={disabled}
         className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-4 focus:ring-primary/10 outline-none font-bold text-sm transition-all"
         value={value}
         onChange={(e) => onChange(e.target.value)}

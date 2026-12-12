@@ -90,7 +90,7 @@ export default function TechnicoProPage() {
   const canCreate = hasPermission("technicopro", "create");
   const canEdit = hasPermission("technicopro", "edit");
   const canDelete = hasPermission("technicopro", "delete");
-  const canManageCategories = isSuperuser;
+  const canManageCategories = canView && (canCreate || canEdit || canDelete);
   const canViewLifecycleContent = canCreate || canEdit || canDelete || isSuperuser;
 
   const [page, setPage] = useState(1);
@@ -229,19 +229,19 @@ export default function TechnicoProPage() {
   };
 
   const handleCreateCategory = async (values: CategoryValues) => {
-    if (!isSuperuser) return;
+    if (!canView || !canCreate) throw new Error(translate("apiErrors.forbidden"));
     await createCategory({ name: values.name, description: values.description }).unwrap();
     toast.success(translate("technicoproPage.success"));
   };
 
   const handleUpdateCategory = async (id: string, values: CategoryValues) => {
-    if (!isSuperuser) return;
+    if (!canView || !canEdit) throw new Error(translate("apiErrors.forbidden"));
     await updateCategory({ id, name: values.name, description: values.description }).unwrap();
     toast.success(translate("technicoproPage.success"));
   };
 
   const handleDeleteCategory = async (id: string) => {
-    if (!isSuperuser) return;
+    if (!canView || !canDelete) throw new Error(translate("apiErrors.forbidden"));
     await deleteCategory(id).unwrap();
     if (categoryId === id) navigate("/technicopro");
     toast.success(translate("technicoproPage.success"));
@@ -428,9 +428,9 @@ export default function TechnicoProPage() {
         isLoading={isLoadingCategories}
         error={categoriesError}
         onRetry={() => { void refetchCategories(); }}
-        canCreate={canManageCategories}
-        canEdit={canManageCategories}
-        canDelete={canManageCategories}
+        canCreate={canView && canCreate}
+        canEdit={canView && canEdit}
+        canDelete={canView && canDelete}
         onCreate={handleCreateCategory}
         onUpdate={handleUpdateCategory}
         onDelete={handleDeleteCategory}

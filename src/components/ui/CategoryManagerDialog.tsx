@@ -185,10 +185,10 @@ export default function CategoryManagerDialog({ isOpen, onClose, categories, isL
             <p className="line-clamp-2 text-sm font-bold text-slate-900" title={category.name}>{category.name}</p>
             {category.description ? <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500" title={category.description}>{category.description}</p> : null}
           </div>
-          <div className="flex shrink-0 gap-1">
+          {canEdit || canDelete ? <div className="flex shrink-0 gap-1">
             {canEdit ? <button type="button" onClick={() => begin({ kind: "edit", category })} className="category-icon-button" aria-label={translate("categoryManager.editNamed", { name: category.name })}><Edit2 className="h-4 w-4" /></button> : null}
             {canDelete ? <button type="button" onClick={() => begin({ kind: "delete", category })} className="category-icon-button hover:bg-red-50 hover:text-red-600" aria-label={translate("categoryManager.deleteNamed", { name: category.name })}><Trash2 className="h-4 w-4" /></button> : null}
-          </div>
+          </div> : null}
         </li>)}
       </ul>
     </CategoryDialog>

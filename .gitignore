@@ -7,6 +7,5 @@ test-results/
 .DS_Store
 *.log
 security-scanner-v3.py
-.env
-.env.*
 !.env.example
+config.bat
